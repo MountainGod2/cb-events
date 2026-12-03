@@ -20,7 +20,7 @@ runs:
     - name: Setup uv
       uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       with:
-        version: "0.13.9"
+        version: "0.13.10"
         python-version: ${{ inputs.python-version }}
         enable-cache: ${{ inputs.cache-enabled }}
         cache-suffix: ${{ inputs.cache-suffix }}
