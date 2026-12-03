@@ -266,11 +266,6 @@ dependencies = [
     { name = "yarl" },
 ]
 
-[package.optional-dependencies]
-examples = [
-    { name = "rich" },
-]
-
 [package.dev-dependencies]
 build = [
     { name = "python-semantic-release" },
@@ -295,6 +290,9 @@ docs = [
     { name = "pymdown-extensions" },
     { name = "zensical" },
 ]
+examples = [
+    { name = "rich" },
+]
 lint = [
     { name = "basedpyright" },
     { name = "prek" },
@@ -317,11 +315,9 @@ requires-dist = [
     { name = "aiohttp", specifier = ">=3.12.0" },
     { name = "aiolimiter", specifier = ">=1.0.0" },
     { name = "pydantic", specifier = ">=2.8.0" },
-    { name = "rich", marker = "extra == 'examples'", specifier = "==15.0.0" },
     { name = "typing-extensions", specifier = ">=4.12.2" },
     { name = "yarl", specifier = ">=1.20.1" },
 ]
-provides-extras = ["examples"]
 
 [package.metadata.requires-dev]
 build = [
@@ -347,6 +343,7 @@ docs = [
     { name = "pymdown-extensions", specifier = ">=12.3" },
     { name = "zensical", specifier = ">=0.1.2" },
 ]
+examples = [{ name = "rich", specifier = "==15.0.0" }]
 lint = [
     { name = "basedpyright", specifier = ">=1.40.2" },
     { name = "prek", specifier = ">=0.5.11" },
