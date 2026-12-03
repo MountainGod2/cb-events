@@ -89,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         if unsupported:
             msg = (
-                "Operational Python versions must belong to supported-python-versions: "
+                "Operational Python versions must belong to the supported project classifiers: "
                 f"{sorted(unsupported)}"
             )
             raise SystemExit(msg)
