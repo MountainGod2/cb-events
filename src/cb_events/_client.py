@@ -15,7 +15,7 @@ from typing_extensions import override
 from yarl import URL
 
 from ._config import ClientConfig
-from ._exceptions import EventsError, EventsUrlError
+from ._exceptions import EventsError, EventsUrlError, PollingStoppedError
 from ._parser import (
     ParserContext,
     process_response,
@@ -75,10 +75,6 @@ _CLIENT_SESSION_CLOSED_MESSAGE: Final[str] = "Injected client session is already
 
 _POLL_STOPPED_ON_CLOSE_MESSAGE: Final[str] = "Polling stopped because client is closing."
 """Error raised when close() interrupts an active poll."""
-
-
-class _PollingStoppedError(EventsError):
-    """Internal terminal event emitted when shutdown interrupts a poll."""
 
 
 _SUPPORTED_EVENTS_HOSTS: Final[dict[str, str]] = {
@@ -154,7 +150,10 @@ def _parse_events_url(events_url: str) -> tuple[str, str, str]:
             "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
         )
         raise EventsUrlError(msg)
-    normalized_host = parsed.host.lower() if parsed.host is not None else ""
+    if parsed.host is None:  # Validated above; keep narrowing explicit.
+        msg = "Events URL host is not supported."
+        raise EventsUrlError(msg)
+    normalized_host = parsed.host.lower()
 
     base_url = _SUPPORTED_EVENTS_HOSTS[normalized_host]
 
@@ -233,8 +232,7 @@ class EventClient:
             parsed_base_url=URL(self.base_url),
         )
         self._state: _ClientState = _ClientState.NEW
-        self._closing: asyncio.Event
-        self._closing = asyncio.Event()
+        self._closing: asyncio.Event = asyncio.Event()
         self._next_url: str | None = None
         self._polling_semaphore: asyncio.Semaphore = asyncio.Semaphore(1)
         self._rate_limiter: AsyncLimiter = rate_limiter or AsyncLimiter(
@@ -365,7 +363,7 @@ class EventClient:
 
         Raises:
             EventsError: If shutdown has started.
-            _PollingStoppedError: If close() interrupts an in-flight poll.
+            PollingStoppedError: If close() interrupts an in-flight poll.
         """
         if self._state is _ClientState.NEW:
             raise EventsError(_CLIENT_NOT_INITIALIZED_MESSAGE)
@@ -388,7 +386,7 @@ class EventClient:
                     return_when=asyncio.FIRST_COMPLETED,
                 )
                 if closing_task in done:
-                    raise _PollingStoppedError(_POLL_STOPPED_ON_CLOSE_MESSAGE)
+                    raise PollingStoppedError(_POLL_STOPPED_ON_CLOSE_MESSAGE)
                 status, text = await request_task
             finally:
                 for task in (request_task, closing_task):
@@ -437,8 +435,12 @@ class EventClient:
         while True:
             try:
                 events = await self.poll()
-            except _PollingStoppedError:
+            except PollingStoppedError:
                 break
+            except EventsError:
+                if self._state in {_ClientState.CLOSING, _ClientState.CLOSED}:
+                    break
+                raise
             for event in events:
                 yield event
 
@@ -459,23 +461,28 @@ class EventClient:
         self._session = None
         self._next_url = None
         try:
-            async with self._polling_semaphore:
-                pass
-            if session is not None and self._owns_session:
-                close_task = asyncio.create_task(session.close())
-                try:
-                    await asyncio.shield(close_task)
-                except asyncio.CancelledError:
-                    _logger.warning(
-                        "Session close for user %s was cancelled; waiting for shutdown to finish.",
-                        self.username,
-                    )
+            try:
+                async with self._polling_semaphore:
+                    pass
+            finally:
+                if session is not None and self._owns_session:
+                    close_task = asyncio.create_task(session.close())
                     try:
                         await asyncio.shield(close_task)
+                    except asyncio.CancelledError:
+                        _logger.warning(
+                            (
+                                "Session close for user %s was cancelled; "
+                                "waiting for shutdown to finish."
+                            ),
+                            self.username,
+                        )
+                        try:
+                            await asyncio.shield(close_task)
+                        except (ClientError, OSError, RuntimeError) as exc:
+                            _logger.warning("Error closing session (%s).", type(exc).__name__)
+                        raise
                     except (ClientError, OSError, RuntimeError) as exc:
                         _logger.warning("Error closing session (%s).", type(exc).__name__)
-                    raise
-                except (ClientError, OSError, RuntimeError) as exc:
-                    _logger.warning("Error closing session (%s).", type(exc).__name__)
         finally:
             self._state = _ClientState.CLOSED
