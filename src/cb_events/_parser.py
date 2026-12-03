@@ -216,10 +216,10 @@ def _validate_present_next_url(
 
     try:
         absolute, parsed = _resolve_absolute_url(stripped)
-    except ValueError as exc:
-        if isinstance(exc, _RelativeUrlError):
-            msg = "Invalid API response: 'nextUrl' must be an absolute URL."
-            raise EventsError(msg, response_text=response_text) from None
+    except _RelativeUrlError:
+        msg = "Invalid API response: 'nextUrl' must be an absolute URL."
+        raise EventsError(msg, response_text=response_text) from None
+    except ValueError:
         if _has_invalid_port(stripped):
             msg = "Invalid API response: 'nextUrl' contains an invalid port."
             raise EventsError(msg, response_text=response_text) from None
