@@ -84,6 +84,10 @@ class StrictValidationError(EventsError):
     """Event validation failed while strict mode was enabled."""
 
 
+class PollingStoppedError(EventsError):
+    """Terminal polling state emitted when shutdown interrupts a poll."""
+
+
 class HttpStatusError(EventsError):
     """Base error for HTTP status failures other than auth checks."""
 
