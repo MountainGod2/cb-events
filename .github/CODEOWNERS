@@ -1,1 +1,14 @@
-* @MountainGod2
+/src/ @MountainGod2
+/tests/ @MountainGod2
+/scripts/ @MountainGod2
+/examples/ @MountainGod2
+
+/docs/ @MountainGod2
+/README.md @MountainGod2
+/CHANGELOG.md @MountainGod2
+/CONTRIBUTING.md @MountainGod2
+/CODE_OF_CONDUCT.md @MountainGod2
+
+/.github/*.md @MountainGod2
+/.github/ISSUE_TEMPLATE/ @MountainGod2
+/.github/PULL_REQUEST_TEMPLATE/ @MountainGod2
