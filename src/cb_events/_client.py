@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from enum import Enum, auto
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 from urllib.parse import quote, unquote
 
 from aiohttp import ClientSession, ClientTimeout
@@ -129,33 +129,30 @@ def _parse_events_url(events_url: str) -> tuple[str, str, str]:
         raise EventsUrlError(msg)
 
     reason = validate_https_url(parsed, allowed_hosts=_SUPPORTED_EVENTS_HOSTS)
-    if reason == "user_info":
+    normalized_host, error_reason = reason
+    if error_reason == "user_info":
         msg = "Events URL must not include user information."
         raise EventsUrlError(msg)
-    if reason == "scheme":
+    if error_reason == "scheme":
         msg = "Events URL must use https."
         raise EventsUrlError(msg)
-    if reason == "custom_port":
+    if error_reason == "custom_port":
         msg = "Events URL must not include a custom port."
         raise EventsUrlError(msg)
-    if reason == "missing_host":
+    if error_reason == "missing_host":
         msg = (
             "Events URL host is not supported. "
             "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
         )
         raise EventsUrlError(msg)
-    if reason == "host_not_allowed":
+    if error_reason == "host_not_allowed":
         msg = (
             "Events URL host is not supported. "
             "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
         )
         raise EventsUrlError(msg)
-    if parsed.host is None:  # Validated above; keep narrowing explicit.
-        msg = "Events URL host is not supported."
-        raise EventsUrlError(msg)
-    normalized_host = parsed.host.lower()
 
-    base_url = _SUPPORTED_EVENTS_HOSTS[normalized_host]
+    base_url = _SUPPORTED_EVENTS_HOSTS[cast("str", normalized_host)]
 
     parts = [part for part in parsed.raw_parts if part not in {"", "/"}]
     if len(parts) != 3 or parts[0] != "events":  # ruff: ignore[magic-value-comparison]
@@ -437,8 +434,11 @@ class EventClient:
                 events = await self.poll()
             except PollingStoppedError:
                 break
-            except EventsError:
-                if self._state in {_ClientState.CLOSING, _ClientState.CLOSED}:
+            except EventsError as err:
+                if (
+                    self._state in {_ClientState.CLOSING, _ClientState.CLOSED}
+                    and str(err) == _CLIENT_CLOSING_MESSAGE
+                ):
                     break
                 raise
             for event in events:

@@ -27,19 +27,26 @@ def validate_https_url(
     url: URL,
     *,
     allowed_hosts: Collection[str],
-) -> UrlValidationReason | None:
-    """Validate HTTPS URL credentials, port, host, and allow-list."""
+) -> tuple[str, None] | tuple[None, UrlValidationReason]:
+    """Validate HTTPS URL credentials, port, host, and allow-list.
+
+    Returns:
+        Tuple of (normalized_host, reason) where:
+        - If valid: (normalized_host_string, None)
+        - If invalid: (None, error_reason)
+    """
     if url.user is not None or url.password is not None:
-        return "user_info"
+        return None, "user_info"
     if url.scheme != "https":
-        return "scheme"
+        return None, "scheme"
     if url.explicit_port is not None:
-        return "custom_port"
+        return None, "custom_port"
     if not url.host:
-        return "missing_host"
-    if url.host.lower() not in {host.lower() for host in allowed_hosts}:
-        return "host_not_allowed"
-    return None
+        return None, "missing_host"
+    normalized_host = url.host.lower()
+    if normalized_host not in {host.lower() for host in allowed_hosts}:
+        return None, "host_not_allowed"
+    return normalized_host, None
 
 
 def truncate_text(text: str, *, limit: int = TRUNCATE_LENGTH) -> str:
