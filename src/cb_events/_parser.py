@@ -228,7 +228,7 @@ def _validate_present_next_url(
         raise EventsError(msg, response_text=response_text) from None
 
     allowed_host = (context.parsed_base_url.host or "").lower()
-    reason = validate_https_url(parsed, allowed_hosts={allowed_host})
+    _host, reason = validate_https_url(parsed, allowed_hosts={allowed_host})
     if reason == "user_info":
         msg = "Invalid API response: 'nextUrl' must not contain user information."
         raise EventsError(msg, response_text=response_text)
