@@ -9,13 +9,15 @@ from aiohttp import ClientSession
 from aiohttp.client_exceptions import ClientError
 from yarl import URL
 
-from cb_events import ClientConfig, EventClient, EventsError, EventsUrlError
+from cb_events import AuthError, ClientConfig, EventClient, EventsError, EventsUrlError
 from cb_events._client import (
     TESTBED_URL,
     _mask_url,
     _parse_events_url,
 )
+from cb_events._exceptions import PollingStoppedError
 from cb_events._parser import _parse_events
+from cb_events._utils import validate_https_url
 from tests.helpers import make_events_url
 
 
@@ -70,6 +72,10 @@ def test_mask_url_keeps_non_token_path_and_query_names_for_short_token() -> None
             "Events URL host is not supported",
         ),
         (
+            "https:///events/user/token/",
+            "Events URL host is not supported",
+        ),
+        (
             "https://eventsapi.chaturbate.com/events/user/",
             "Events URL must match",
         ),
@@ -105,6 +111,53 @@ def test_reject_malformed_ipv6_does_not_claim_custom_port() -> None:
     message = str(exc_info.value)
     assert "custom port" not in message
     assert "must match" in message
+
+
+def test_validate_https_url_returns_normalized_host_or_error_reason() -> None:
+    """validate_https_url should return (normalized_host, None) or (None, error_reason)."""
+    allowed_hosts = {"eventsapi.chaturbate.com", "events.testbed.cb.dev"}
+
+    # Valid URL with uppercase host returns normalized lowercase host
+    valid_url = URL("https://EVENTSAPI.CHATURBATE.COM/events/user/token/")
+    host, reason = validate_https_url(valid_url, allowed_hosts=allowed_hosts)
+    assert host == "eventsapi.chaturbate.com"
+    assert reason is None
+
+    # Valid testbed URL
+    testbed_url = URL("https://events.testbed.cb.dev/events/user/token/")
+    host, reason = validate_https_url(testbed_url, allowed_hosts=allowed_hosts)
+    assert host == "events.testbed.cb.dev"
+    assert reason is None
+
+    # Invalid scheme
+    http_url = URL("http://eventsapi.chaturbate.com/events/user/token/")
+    host, reason = validate_https_url(http_url, allowed_hosts=allowed_hosts)
+    assert host is None
+    assert reason == "scheme"
+
+    # Invalid host
+    invalid_host_url = URL("https://example.com/events/user/token/")
+    host, reason = validate_https_url(invalid_host_url, allowed_hosts=allowed_hosts)
+    assert host is None
+    assert reason == "host_not_allowed"
+
+    # Missing host
+    missing_host_url = URL("https:///events/user/token/")
+    host, reason = validate_https_url(missing_host_url, allowed_hosts=allowed_hosts)
+    assert host is None
+    assert reason == "missing_host"
+
+    # User info
+    user_info_url = URL("https://user@eventsapi.chaturbate.com/events/user/token/")
+    host, reason = validate_https_url(user_info_url, allowed_hosts=allowed_hosts)
+    assert host is None
+    assert reason == "user_info"
+
+    # Custom port
+    custom_port_url = URL("https://eventsapi.chaturbate.com:8443/events/user/token/")
+    host, reason = validate_https_url(custom_port_url, allowed_hosts=allowed_hosts)
+    assert host is None
+    assert reason == "custom_port"
 
 
 @pytest.mark.parametrize(
@@ -467,3 +520,85 @@ async def test_injected_session_remains_caller_owned() -> None:
         assert not session.closed
     finally:
         await session.close()
+
+
+async def test_aiter_stops_on_polling_stopped_error() -> None:
+    """__aiter__ should exit when poll() raises PollingStoppedError."""
+    client = EventClient(make_events_url("user", "test_token"))
+    client.poll = AsyncMock(side_effect=PollingStoppedError("stop"))
+
+    async with client:
+        events = [event async for event in client]
+
+    assert events == []
+
+
+async def test_aiter_stops_on_client_closing_message() -> None:
+    """__aiter__ should exit gracefully when client closing error is raised during close."""
+    client = EventClient(make_events_url("user", "test_token"))
+
+    poll_count = 0
+
+    def poll_until_closing():
+        nonlocal poll_count
+        poll_count += 1
+        if poll_count == 1:
+            return []
+        msg = "Client is closing or closed."
+        raise EventsError(msg)
+
+    client.poll = AsyncMock(side_effect=poll_until_closing)
+
+    async with client:
+        iteration_count = 0
+        try:
+            async for _event in client:
+                iteration_count += 1
+                if iteration_count >= 1:
+                    await client.close()
+        except EventsError:
+            pass
+
+    assert iteration_count == 0
+
+
+async def test_aiter_propagates_non_closing_errors() -> None:
+    """__aiter__ should propagate EventsError that are not closing-related."""
+    client = EventClient(make_events_url("user", "test_token"))
+    client.poll = AsyncMock(side_effect=AuthError("Invalid token"))
+
+    async with client:
+        with pytest.raises(AuthError, match="Invalid token"):
+            async for _ in client:
+                pass
+
+
+async def test_aiter_propagates_errors_during_close_race() -> None:
+    """__aiter__ should propagate EventsError that occur during close race if not closing-related."""
+    client = EventClient(make_events_url("user", "test_token"))
+
+    poll_count = 0
+    close_called = False
+
+    def poll_with_other_error():
+        nonlocal poll_count
+        poll_count += 1
+        if poll_count == 1:
+            return []
+        msg = "Server error"
+        raise EventsError(msg)
+
+    async def patched_poll():
+        nonlocal close_called
+        result = poll_with_other_error()
+        if not close_called and poll_count >= 1:
+            close_called = True
+            await client.close()
+        return result
+
+    client.poll = patched_poll
+
+    async with client:
+        with pytest.raises(EventsError, match="Server error"):
+            async for _ in client:
+                pass
