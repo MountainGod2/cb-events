@@ -18,7 +18,7 @@ COPY src ./src
 COPY examples/event_handling.py ./
 
 RUN uv venv "$VIRTUAL_ENV" && \
-    uv export --frozen --no-dev --package cb-events --extra examples --no-editable --output-file requirements.txt && \
+    uv export --frozen --no-dev --package cb-events --group examples --no-editable --output-file requirements.txt && \
     uv pip install --python "$VIRTUAL_ENV/bin/python" -r requirements.txt
 
 FROM dhi.io/python:3-alpine3.23@sha256:b9fc36b7bf632b15932f7ed298cafa2f39ef5c8318a104717bf14c87ed46ab34 AS runtime
