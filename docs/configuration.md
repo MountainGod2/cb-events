@@ -69,7 +69,7 @@ The local retry loop with default settings totals 511 seconds
 has no overall deadline and request durations add to elapsed time. Delays are
 deterministic and are not randomized with jitter.
 
-When a retryable `429` or `503` response includes `Retry-After`, that hint is
+When a retryable HTTP response includes `Retry-After`, that hint is
 respected as a delay, capped by `retry_max_delay`. HTTP seconds and HTTP-date
 forms are supported.
 
