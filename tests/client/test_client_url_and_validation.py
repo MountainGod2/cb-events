@@ -376,11 +376,16 @@ def test_eventclient_public_state_is_read_only() -> None:
     """Callers should not be able to replace identity or runtime state fields."""
     client = EventClient(make_events_url("user", "test_token"))
 
+    username_attr = "username"
+    base_url_attr = "base_url"
+    config_attr = "config"
+    session_attr = "session"
+
     with pytest.raises(AttributeError):
-        client.username = "other"  # pyright: ignore[reportAttributeAccessIssue]
+        setattr(client, username_attr, "other")
     with pytest.raises(AttributeError):
-        client.base_url = "https://example.com"  # pyright: ignore[reportAttributeAccessIssue]
+        setattr(client, base_url_attr, "https://example.com")
     with pytest.raises(AttributeError):
-        client.config = ClientConfig(timeout=1)  # pyright: ignore[reportAttributeAccessIssue]
+        setattr(client, config_attr, ClientConfig(timeout=1))
     with pytest.raises(AttributeError):
-        client.session = None  # pyright: ignore[reportAttributeAccessIssue]
+        setattr(client, session_attr, None)

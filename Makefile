@@ -41,8 +41,8 @@ lint: ## Public: Run linting, static checks, docs formatting checks, and complex
 	$(UV) run ruff check
 	$(UV) run --group=docs mdformat --check docs README.md
 	$(UV) run --group=docs zensical build --strict
-	$(UV) run basedpyright src
-	$(UV) run basedpyright tests
+	$(UV) run pyrefly check src --preset strict
+	$(UV) run pyrefly check tests --preset basic
 
 test: ## Public: Run test suite (excluding live tests).
 	$(PYTEST) -m "not live"
@@ -60,7 +60,7 @@ ci: ci-checks test-cov ## Public: Run CI-equivalent checks locally.
 clean: ## Public: Remove caches, artifacts, and generated reports.
 	find . -type d -name "__pycache__" -exec rm -rf {} +
 	find . -name "*.py[co]" -delete
-	rm -rf .pytest_cache/ .ruff_cache/ .pyright/ .cache/ .coverage .hypothesis
+	rm -rf .pytest_cache/ .ruff_cache/ .cache/ .coverage .hypothesis
 	rm -rf coverage.xml junit.xml htmlcov/ dist/ build/
 	rm -rf *.sarif site/
 
@@ -79,8 +79,8 @@ check-all: ## Advanced: Run lint + tests across supported Python versions in iso
 		$(ISOLATED_UV) sync --python "$$version" --group lint --group test --frozen; \
 		$(ISOLATED_UV) run --python "$$version" --no-sync --group lint ruff format --check; \
 		$(ISOLATED_UV) run --python "$$version" --no-sync --group lint ruff check; \
-		$(ISOLATED_UV) run --python "$$version" --no-sync --group lint basedpyright src; \
-		$(ISOLATED_UV) run --python "$$version" --no-sync --group lint basedpyright tests; \
+		$(ISOLATED_UV) run --python "$$version" --no-sync --group lint pyrefly check src --preset strict; \
+		$(ISOLATED_UV) run --python "$$version" --no-sync --group lint pyrefly check tests --preset basic; \
 		$(ISOLATED_UV) run --python "$$version" --no-sync --group test pytest -q -m "not live"; \
 	done
 

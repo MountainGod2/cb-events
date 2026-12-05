@@ -197,7 +197,7 @@ def _has_invalid_port(value: str) -> bool:
     try:
         _ = parsed.port
     except ValueError:
-        return bool("://" in value and "@" not in authority)
+        return "://" in value and "@" not in authority
     return False
 
 
@@ -349,7 +349,7 @@ def _parse_json_response(
             raise EventsError(msg, response_text=text)
         raw_events_list = raw_events_obj
     else:
-        raw_events_list = []
+        raw_events_list: list[object] = []
 
     events = _parse_events(
         raw_events_list,

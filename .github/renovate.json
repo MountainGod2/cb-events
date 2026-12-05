@@ -75,7 +75,7 @@
         "/^pytest-.*$/",
         "aioresponses-ng",
         "prek",
-        "basedpyright",
+        "pyrefly",
         "ruff",
         "hypothesis"
       ],

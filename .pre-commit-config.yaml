@@ -57,9 +57,9 @@ repos:
 
   - repo: local
     hooks:
-      - id: basedpyright
-        name: basedpyright
-        entry: bash -c 'uv run --frozen basedpyright src && uv run --frozen basedpyright --level error tests'
+      - id: pyrefly
+        name: pyrefly
+        entry: bash -c 'uv run --frozen pyrefly check src --preset strict && uv run --frozen pyrefly check tests --preset basic'
         language: system
         types_or: [python, toml]
         pass_filenames: false

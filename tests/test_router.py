@@ -152,41 +152,42 @@ async def test_handler_failure_does_not_stop_execution(router: Router) -> None:
 
 def test_reject_non_async_handler_on_decorator(router: Router) -> None:
     """Registering a non-async handler with on() should raise TypeError."""
-    with pytest.raises(TypeError, match="must be async"):
 
-        @router.on(EventType.TIP)  # pyright: ignore[reportArgumentType]
-        def sync_handler(event: Event) -> None:
-            pass
+    def sync_handler(event: Event) -> None:
+        del event
+
+    with pytest.raises(TypeError, match="must be async"):
+        router.on(EventType.TIP)(sync_handler)
 
 
 def test_reject_non_async_handler_on_any_decorator(router: Router) -> None:
     """Registering a non-async handler with on_any() should raise TypeError."""
-    with pytest.raises(TypeError, match="must be async"):
 
-        @router.on_any()  # pyright: ignore[reportArgumentType]
-        def sync_handler(event: Event) -> None:
-            pass
+    def sync_handler(event: Event) -> None:
+        del event
+
+    with pytest.raises(TypeError, match="must be async"):
+        router.on_any()(sync_handler)
 
 
 def test_reject_non_async_handler_on_any_bare_decorator(router: Router) -> None:
     """Registering a non-async handler with on_any should raise TypeError."""
-    with pytest.raises(TypeError, match="must be async"):
 
-        @router.on_any  # pyright: ignore[reportCallIssue, reportArgumentType]
-        def sync_handler(event: Event) -> None:
-            pass
+    def sync_handler(event: Event) -> None:
+        del event
+
+    with pytest.raises(TypeError, match="must be async"):
+        router.on_any(sync_handler)
 
 
 def test_reject_partial_sync_handler(router: Router) -> None:
     """Partial objects wrapping sync handlers should be rejected."""
 
     def sync_handler(event: Event, *, flag: bool) -> None:
-        pass
+        del event, flag
 
     with pytest.raises(TypeError, match="must be async"):
-        router.on(EventType.TIP)(
-            partial(sync_handler, flag=True)  # pyright: ignore[reportArgumentType]
-        )
+        router.on(EventType.TIP)(partial(sync_handler, flag=True))
 
 
 async def test_accept_partial_async_handler(router: Router) -> None:
@@ -214,7 +215,7 @@ async def test_accept_async_callable_object_and_use_type_name_on_failure(
         async def __call__(self, event: Event) -> None:
             raise ValueError(event.id)
 
-    router.on(EventType.TIP)(AsyncFailure())  # type: ignore[arg-type]
+    router.on(EventType.TIP)(AsyncFailure())
     event = Event.model_validate(make_event(EventType.TIP, event_id="callable"))
 
     await router.dispatch(event)

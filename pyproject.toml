@@ -57,7 +57,7 @@ Changelog = "https://github.com/MountainGod2/cb-events/blob/main/CHANGELOG.md"
 [dependency-groups]
 dev = [{ include-group = "lint" }, { include-group = "test" }]
 examples = ["rich==15.0.0"]
-lint = ["basedpyright>=1.40.2", "prek>=0.5.11", "ruff>=0.17.5"]
+lint = ["pyrefly>=1.5.0", "prek>=0.5.11", "ruff>=0.17.5"]
 test = [
     "aioresponses-ng>=0.8.2",
     "pytest>=9.2.0",
@@ -169,7 +169,6 @@ future-annotations = true
 "examples/*" = ["unused-async", "TC", "DOC", "error-instead-of-exception"]
 "tests/*" = [
     "ANN",
-    "line-too-long",
     "boolean-type-hint-positional-argument",
     "import-private-name",
     "too-many-arguments",
@@ -180,10 +179,9 @@ future-annotations = true
     "hardcoded-password-func-arg",
     "private-member-access",
     "TC",
-    "suspicious-pickle-usage",
-    "suspicious-pickle-import",
 ]
 "tests/conftest.py" = ["D", "pytest-fixture-autouse"]
+"tests/test_models_event_data.py" = ["suspicious-pickle-usage", "suspicious-pickle-import"]
 "tests/test_router.py" = ["unused-function-argument", "unused-async"]
 "tests/test_python_versions.py" = ["suspicious-subprocess-import", "subprocess-without-shell-equals-true"]
 
@@ -206,26 +204,11 @@ max-statements-in-try = 16
 [tool.ruff.lint.pydoclint]
 ignore-one-line-docstrings = true
 
-[tool.basedpyright]
-include = ["src", "tests"]
-exclude = ["examples", "docs", "build", "dist", ".venv"]
-extraPaths = ["src", "."]
-pythonVersion = "3.11"
-
-[[tool.basedpyright.executionEnvironments]]
-root = "tests"
-reportUnusedCallResult = "none"
-reportUnknownArgumentType = "none"
-reportUnknownMemberType = "none"
-reportUnknownParameterType = "none"
-reportUnknownVariableType = "none"
-reportExplicitAny = "none"
-reportPrivateUsage = "none"
-reportUnusedParameter = "none"
-reportUnannotatedClassAttribute = "none"
-reportUnknownLambdaType = "none"
-reportAny = "none"
-reportUntypedFunctionDecorator = "none"
+[tool.pyrefly]
+project-includes = ["src/**/*.py", "tests/**/*.py"]
+project-excludes = ["examples/**", "docs/**", "build/**", "dist/**", ".venv/**"]
+search-path = ["src", "."]
+python-version = "3.11"
 
 [tool.pytest.ini_options]
 minversion = "9.0"

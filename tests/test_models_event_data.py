@@ -215,7 +215,7 @@ def test_event_data_rejects_sequence_reference_cycles() -> None:
 def test_event_data_validator_rejects_non_mapping_root() -> None:
     """Validator should reject non-mapping roots when called directly."""
     with pytest.raises(TypeError, match="must be a mapping"):
-        Event._freeze_data([])  # pyright: ignore[reportArgumentType]
+        Event._freeze_data(cast("Mapping[str, object]", []))
 
 
 def test_event_is_pickle_round_trippable() -> None:

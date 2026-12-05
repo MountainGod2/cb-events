@@ -95,17 +95,17 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(msg)
         minimum = supported[0]
         ruff_target = project["tool"]["ruff"]["target-version"]
-        basedpyright_version = project["tool"]["basedpyright"]["pythonVersion"]
+        pyrefly_version = project["tool"]["pyrefly"]["python-version"]
         if ruff_target != f"py{minimum.replace('.', '')}":
             msg = (
                 "Ruff target-version does not match the minimum supported Python: "
                 f"{ruff_target} != py{minimum.replace('.', '')}"
             )
             raise SystemExit(msg)
-        if basedpyright_version != minimum:
+        if pyrefly_version != minimum:
             msg = (
-                "basedpyright pythonVersion does not match the minimum supported Python: "
-                f"{basedpyright_version} != {minimum}"
+                "pyrefly python-version does not match the minimum supported Python: "
+                f"{pyrefly_version} != {minimum}"
             )
             raise SystemExit(msg)
 

@@ -83,7 +83,8 @@ async def test_close_logs_warning_when_session_close_raises(
 
     mock_session = AsyncMock()
     mock_session.close = AsyncMock(side_effect=exc_instance)
-    client._session = mock_session  # type: ignore[assignment]
+    session_attr = "_session"
+    setattr(client, session_attr, mock_session)
 
     with caplog.at_level("WARNING"):
         await client.close()
@@ -112,7 +113,8 @@ async def test_close_uses_one_shutdown_task_even_if_cancelled() -> None:
             completed.set()
 
     session = _Session()
-    client._session = session  # pyright: ignore[reportAttributeAccessIssue]
+    session_attr = "_session"
+    setattr(client, session_attr, session)
 
     close_task = asyncio.create_task(client.close())
     await started.wait()
@@ -195,7 +197,7 @@ async def test_aiter_propagates_non_closing_errors() -> None:
 
 
 async def test_aiter_propagates_errors_during_close_race() -> None:
-    """__aiter__ should propagate EventsError that occur during close race if not closing-related."""
+    """__aiter__ should propagate non-closing EventsError during close races."""
     client = EventClient(make_events_url("user", "test_token"))
 
     poll_count = 0
