@@ -7,11 +7,9 @@ snake_case attributes.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterator, Mapping
-from copy import deepcopy
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from types import MappingProxyType
 from typing import ClassVar, TypeVar, cast
 
 from pydantic import (
@@ -26,6 +24,10 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 from typing_extensions import override
+
+from ._immutable import ImmutableMapping, freeze_event_data, thaw_event_data
+
+_ImmutableMapping = ImmutableMapping
 
 _logger = logging.getLogger(__name__)
 """Logger for the cb_events.models module."""
@@ -210,123 +212,6 @@ class RoomSubject(BaseEventModel):
     """The room subject or title."""
 
 
-_MAX_EVENT_DATA_DEPTH = 100
-
-
-class _ImmutableMapping(Mapping[str, object]):
-    """Read-only mapping with copy and pickle support.
-
-    Nested mappings and sequences are recursively frozen: mappings become
-    immutable mappings and sequences become tuples. Cycles and nesting beyond
-    100 levels are rejected, and thawing recreates ordinary JSON-compatible
-    containers for serialization.
-    """
-
-    __slots__: tuple[str, ...] = ("_data",)
-
-    _data: Mapping[str, object]
-
-    def __init__(self, values: Mapping[str, object] | None = None) -> None:
-        self._data = MappingProxyType(dict(values or {}))
-
-    @override
-    def __getitem__(self, key: str) -> object:
-        return self._data[key]
-
-    @override
-    def __iter__(self) -> Iterator[str]:
-        return iter(self._data)
-
-    @override
-    def __len__(self) -> int:
-        return len(self._data)
-
-    def __deepcopy__(self, memo: dict[int, object]) -> _ImmutableMapping:
-        return _ImmutableMapping({key: deepcopy(value, memo) for key, value in self.items()})
-
-    def __copy__(self) -> _ImmutableMapping:
-        return _ImmutableMapping(self)
-
-    @override
-    def __reduce__(
-        self,
-    ) -> tuple[type[_ImmutableMapping], tuple[dict[str, object]]]:
-        return (self.__class__, (dict(self),))
-
-
-def _transform_event_data(
-    value: object,
-    *,
-    freeze: bool,
-    active_containers: set[int] | None = None,
-    depth: int = 0,
-) -> object:
-    """Copy event data while freezing or thawing all nested containers."""
-    if depth > _MAX_EVENT_DATA_DEPTH:
-        msg = f"Event payload nesting exceeds {_MAX_EVENT_DATA_DEPTH} levels."
-        raise ValueError(msg)
-
-    seen: set[int] = active_containers if active_containers is not None else set()
-
-    if isinstance(value, Mapping):
-        mapping = cast("Mapping[str, object]", value)
-        container_id = id(mapping)
-        if container_id in seen:
-            msg = "Event payload contains a reference cycle."
-            raise ValueError(msg)
-        seen.add(container_id)
-        try:
-            transformed_mapping = {
-                key: _transform_event_data(
-                    item,
-                    freeze=freeze,
-                    active_containers=seen,
-                    depth=depth + 1,
-                )
-                for key, item in mapping.items()
-            }
-        finally:
-            seen.discard(container_id)
-        if freeze:
-            return _ImmutableMapping(transformed_mapping)
-        return transformed_mapping
-
-    if isinstance(value, (list, tuple)):
-        sequence = cast("list[object] | tuple[object, ...]", value)
-        container_id = id(sequence)
-        if container_id in seen:
-            msg = "Event payload contains a reference cycle."
-            raise ValueError(msg)
-        seen.add(container_id)
-        try:
-            transformed_sequence = [
-                _transform_event_data(
-                    item,
-                    freeze=freeze,
-                    active_containers=seen,
-                    depth=depth + 1,
-                )
-                for item in sequence
-            ]
-        finally:
-            seen.discard(container_id)
-        if freeze:
-            return tuple(transformed_sequence)
-        return transformed_sequence
-
-    return value
-
-
-def _freeze_event_data(value: object) -> object:
-    """Return a depth-bounded immutable copy of event data."""
-    return _transform_event_data(value, freeze=True)
-
-
-def _thaw_event_data(value: object) -> object:
-    """Return mutable JSON-compatible containers for serialization."""
-    return _transform_event_data(value, freeze=False)
-
-
 @dataclass(frozen=True)
 class _PayloadSpec:
     """One nested event payload accessor and its validation rule."""
@@ -372,7 +257,7 @@ class Event(BaseEventModel):
     @classmethod
     def _freeze_data(cls, value: Mapping[str, object]) -> Mapping[str, object]:
         """Freeze mappings and convert payload arrays to tuples."""
-        frozen = _freeze_event_data(value)
+        frozen = freeze_event_data(value)
         if not isinstance(frozen, _ImmutableMapping):
             msg = "Event payload must be a mapping."
             raise TypeError(msg)
@@ -416,7 +301,7 @@ class Event(BaseEventModel):
     ) -> dict[str, object]:
         """Serialize the immutable payload as ordinary JSON containers."""
         del cls
-        return cast("dict[str, object]", _thaw_event_data(value))
+        return cast("dict[str, object]", thaw_event_data(value))
 
     @override
     def model_post_init(self, context: object, /) -> None:
