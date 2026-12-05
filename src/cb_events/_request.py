@@ -161,14 +161,16 @@ def _backoff_delay(config: ClientConfig, attempt: int) -> float:
     if config.retry_backoff <= 0 or config.retry_max_delay <= 0:
         return 0.0
 
-    delay = config.retry_backoff
-    for _ in range(attempt - 1):
-        if not isfinite(delay) or delay >= config.retry_max_delay:
-            return config.retry_max_delay
-        next_delay = delay * config.retry_factor
-        if not isfinite(next_delay):
-            return config.retry_max_delay
-        delay = min(config.retry_max_delay, next_delay)
+    if attempt <= 1:
+        return min(config.retry_max_delay, config.retry_backoff)
+
+    try:
+        delay = config.retry_backoff * (config.retry_factor ** (attempt - 1))
+    except OverflowError:
+        return config.retry_max_delay
+
+    if not isfinite(delay):
+        return config.retry_max_delay
     return min(config.retry_max_delay, delay)
 
 
