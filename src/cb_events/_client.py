@@ -100,6 +100,10 @@ class _ClientState(Enum):
     """Client has been fully closed and cannot be reopened."""
 
 
+class _ClientClosingError(EventsError):
+    """Internal sentinel raised when polling is rejected during shutdown."""
+
+
 def _validate_non_empty_stripped(value: str, *, field: str, hint: str) -> None:
     """Raise EventsUrlError for empty or padded URL components."""
     if not value or value != value.strip():
@@ -359,17 +363,18 @@ class EventClient:
             List of events received, or an empty list on timeout.
 
         Raises:
-            EventsError: If shutdown has started.
+            _ClientClosingError: If shutdown has started before a request begins.
+            EventsError: If called before context entry or if request handling fails.
             PollingStoppedError: If close() interrupts an in-flight poll.
         """
         if self._state is _ClientState.NEW:
             raise EventsError(_CLIENT_NOT_INITIALIZED_MESSAGE)
         if self._state is not _ClientState.OPEN:
-            raise EventsError(_CLIENT_CLOSING_MESSAGE)
+            raise _ClientClosingError(_CLIENT_CLOSING_MESSAGE)
 
         async with self._polling_semaphore:
             if self._state is not _ClientState.OPEN:
-                raise EventsError(_CLIENT_CLOSING_MESSAGE)
+                raise _ClientClosingError(_CLIENT_CLOSING_MESSAGE)
             request_next_url = self._next_url
 
             url = self._build_url(next_url=request_next_url)
@@ -434,13 +439,8 @@ class EventClient:
                 events = await self.poll()
             except PollingStoppedError:
                 break
-            except EventsError as err:
-                if (
-                    self._state in {_ClientState.CLOSING, _ClientState.CLOSED}
-                    and str(err) == _CLIENT_CLOSING_MESSAGE
-                ):
-                    break
-                raise
+            except _ClientClosingError:
+                break
             for event in events:
                 yield event
 
