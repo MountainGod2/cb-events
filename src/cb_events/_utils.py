@@ -23,6 +23,32 @@ UrlValidationReason: TypeAlias = Literal[
 ]
 
 
+def events_url_validation_message(reason: UrlValidationReason) -> str:
+    """Return user-facing constructor URL guidance for a validation reason."""
+    if reason == "user_info":
+        return "Events URL must not include user information."
+    if reason == "scheme":
+        return "Events URL must use https."
+    if reason == "custom_port":
+        return "Events URL must not include a custom port."
+    return (
+        "Events URL host is not supported. Use eventsapi.chaturbate.com or events.testbed.cb.dev."
+    )
+
+
+def next_url_validation_message(reason: UrlValidationReason) -> str:
+    """Return API nextUrl guidance for a validation reason."""
+    if reason == "user_info":
+        return "Invalid API response: 'nextUrl' must not contain user information."
+    if reason == "scheme":
+        return "Invalid nextUrl scheme; only https is allowed."
+    if reason == "custom_port":
+        return "Invalid API response: 'nextUrl' must not contain a custom port."
+    if reason == "missing_host":
+        return "Invalid API response: 'nextUrl' must include a hostname."
+    return "Invalid API response: 'nextUrl' host is not allowed."
+
+
 def validate_https_url(
     url: URL,
     *,
