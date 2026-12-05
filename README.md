@@ -13,7 +13,7 @@ Provides event polling, typed models, retries, and routing.
 
 ## Requirements
 
-Python 3.11+
+Python 3.11.5+
 
 ## Installation
 
