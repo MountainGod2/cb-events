@@ -55,6 +55,7 @@
     },
     {
       "description": "Runtime dependencies (async HTTP and validation)",
+      "matchManagers": ["pep621"],
       "matchPackageNames": [
         "aiohttp",
         "aiolimiter",
@@ -69,25 +70,39 @@
       "rangeStrategy": "widen"
     },
     {
-      "description": "Development tools (testing, linting, and type checking)",
+      "description": "Lint and type-check tooling",
+      "matchManagers": ["pep621"],
       "matchPackageNames": [
-        "pytest",
-        "/^pytest-.*$/",
-        "aioresponses-ng",
         "prek",
         "pyrefly",
-        "ruff",
-        "hypothesis"
+        "ruff"
       ],
-      "groupName": "dev",
-      "labels": ["dependencies", "dev"],
+      "groupName": "lint",
+      "labels": ["dependencies", "lint"],
       "matchUpdateTypes": ["minor", "patch"],
       "automerge": true,
       "autoApprove": true,
-      "semanticCommitScope": "dev"
+      "semanticCommitScope": "lint"
+    },
+    {
+      "description": "Test dependencies",
+      "matchManagers": ["pep621"],
+      "matchPackageNames": [
+        "aioresponses-ng",
+        "hypothesis",
+        "pytest",
+        "/^pytest-.*$/"
+      ],
+      "groupName": "test",
+      "labels": ["dependencies", "test"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true,
+      "autoApprove": true,
+      "semanticCommitScope": "test"
     },
     {
       "description": "Security scanning tools (SAST and dependency audit)",
+      "matchManagers": ["pep621"],
       "matchPackageNames": ["zizmor"],
       "groupName": "security",
       "labels": ["dependencies", "security"],
@@ -98,8 +113,9 @@
     },
     {
       "description": "Documentation tools (Zensical and plugins)",
+      "matchManagers": ["pep621"],
       "matchPackageNames": [
-        "mdformat-*",
+        "/^mdformat-.*$/",
         "zensical",
         "mkdocstrings-python",
         "pymdown-extensions"
@@ -113,10 +129,12 @@
     },
     {
       "description": "Build and release tools",
+      "matchManagers": ["pep621"],
       "matchPackageNames": [
         "hatchling",
         "hatch-fancy-pypi-readme",
         "python-semantic-release",
+        "twine",
         "/^hatch-.*$/"
       ],
       "groupName": "build",
@@ -181,7 +199,7 @@
     },
     {
       "description": "Treat 0.x minor updates as potentially breaking",
-      "matchManagers": ["pep621"],
+      "matchManagers": ["pep621", "pep723", "pre-commit"],
       "matchCurrentVersion": "/^0\\./",
       "matchUpdateTypes": ["minor"],
       "labels": ["dependencies", "breaking"],

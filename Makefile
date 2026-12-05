@@ -135,7 +135,7 @@ test-cov: ## Internal: Run tests with coverage and JUnit output (excluding live 
 	$(PYTEST) -m "not live" $(PYTEST_COV_ARGS)
 
 test-cov-lowest-direct: ## Internal: Run tests in an isolated environment at the lowest direct dependency bounds.
-	UV_FROZEN=0 $(UV) run --isolated --resolution lowest-direct --group=test pytest -m "not live" $(PYTEST_COV_ARGS)
+	UV_FROZEN=0 $(UV) run --isolated --resolution lowest-direct --no-default-groups --group=test pytest -m "not live" $(PYTEST_COV_ARGS)
 
 test-e2e: ## Internal: Run mocked end-to-end tests.
 	$(PYTEST) -m "e2e and not live"
