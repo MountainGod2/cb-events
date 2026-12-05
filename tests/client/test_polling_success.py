@@ -117,6 +117,7 @@ async def test_strict_validation_raises_on_invalid_nested_payload(
             await client.poll()
 
     assert isinstance(exc_info.value.__cause__, ValidationError)
+    assert "tokens" in str(exc_info.value)
 
 
 async def test_lenient_validation_skips_invalid_events(
