@@ -21,7 +21,7 @@ from ._parser import (
     process_response,
 )
 from ._request import perform_request_attempt, request_with_retry
-from ._utils import validate_https_url
+from ._utils import events_url_validation_message, validate_https_url
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -134,26 +134,8 @@ def _parse_events_url(events_url: str) -> tuple[str, str, str]:
 
     reason = validate_https_url(parsed, allowed_hosts=_SUPPORTED_EVENTS_HOSTS)
     normalized_host, error_reason = reason
-    if error_reason == "user_info":
-        msg = "Events URL must not include user information."
-        raise EventsUrlError(msg)
-    if error_reason == "scheme":
-        msg = "Events URL must use https."
-        raise EventsUrlError(msg)
-    if error_reason == "custom_port":
-        msg = "Events URL must not include a custom port."
-        raise EventsUrlError(msg)
-    if error_reason == "missing_host":
-        msg = (
-            "Events URL host is not supported. "
-            "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
-        )
-        raise EventsUrlError(msg)
-    if error_reason == "host_not_allowed":
-        msg = (
-            "Events URL host is not supported. "
-            "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
-        )
+    if error_reason is not None:
+        msg = events_url_validation_message(error_reason)
         raise EventsUrlError(msg)
 
     base_url = _SUPPORTED_EVENTS_HOSTS[cast("str", normalized_host)]
