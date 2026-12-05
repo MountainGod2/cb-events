@@ -21,7 +21,12 @@ from ._exceptions import (
     build_http_error,
 )
 from ._models import Event
-from ._utils import TRUNCATE_LENGTH, truncate_text, validate_https_url
+from ._utils import (
+    TRUNCATE_LENGTH,
+    next_url_validation_message,
+    truncate_text,
+    validate_https_url,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -238,20 +243,8 @@ def _validate_present_next_url(
 
     allowed_host = (context.parsed_base_url.host or "").lower()
     _host, reason = validate_https_url(parsed, allowed_hosts={allowed_host})
-    if reason == "user_info":
-        msg = "Invalid API response: 'nextUrl' must not contain user information."
-        raise EventsError(msg, response_text=response_text)
-    if reason == "scheme":
-        msg = "Invalid nextUrl scheme; only https is allowed."
-        raise EventsError(msg, response_text=response_text)
-    if reason == "custom_port":
-        msg = "Invalid API response: 'nextUrl' must not contain a custom port."
-        raise EventsError(msg, response_text=response_text)
-    if reason == "missing_host":
-        msg = "Invalid API response: 'nextUrl' must include a hostname."
-        raise EventsError(msg, response_text=response_text)
-    if reason == "host_not_allowed":
-        msg = "Invalid API response: 'nextUrl' host is not allowed."
+    if reason is not None:
+        msg = next_url_validation_message(reason)
         raise EventsError(msg, response_text=response_text)
 
     return absolute
