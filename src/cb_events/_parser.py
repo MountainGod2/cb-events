@@ -93,17 +93,23 @@ def _log_validation_error(
 ) -> None:
     """Log a warning for an event that failed Pydantic validation."""
     event_id = item.get("id", "<unknown>") if _is_json_object(item) else "<unknown>"
+    fields = _validation_error_fields(exc)
+    _logger.warning(
+        "Skipping invalid event %s (invalid fields: %s)",
+        event_id,
+        ", ".join(fields),
+    )
+
+
+def _validation_error_fields(exc: ValidationError) -> list[str]:
+    """Return unique, sorted field paths from a ValidationError."""
     fields: set[str] = set()
     for detail in exc.errors():
         location = detail.get("loc")
         if not location:
             continue
         fields.add(".".join(str(part) for part in location))
-    _logger.warning(
-        "Skipping invalid event %s (invalid fields: %s)",
-        event_id,
-        ", ".join(sorted(fields)),
-    )
+    return sorted(fields)
 
 
 def _parse_event(
@@ -130,7 +136,10 @@ def _parse_event(
         )
     except ValidationError as exc:
         if strict:
+            fields = _validation_error_fields(exc)
             msg = "Strict validation failed."
+            if fields:
+                msg = f"{msg} Invalid fields: {', '.join(fields)}."
             raise StrictValidationError(msg) from exc
         _log_validation_error(item, exc)
         return None
