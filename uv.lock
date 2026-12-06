@@ -242,7 +242,7 @@ wheels = [
 
 [[package]]
 name = "cb-events"
-version = "11.0.1"
+version = "11.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
@@ -326,7 +326,7 @@ docs = [
     { name = "mdformat-mkdocs", specifier = ">=5.3.0" },
     { name = "mdformat-pyproject", specifier = ">=0.1.1" },
     { name = "mkdocstrings-python", specifier = ">=2.0.11" },
-    { name = "pymdown-extensions", specifier = ">=12.1.2" },
+    { name = "pymdown-extensions", specifier = ">=13.1.2" },
     { name = "zensical", specifier = ">=0.1.4" },
 ]
 examples = [{ name = "rich", specifier = "==15.0.0" }]
