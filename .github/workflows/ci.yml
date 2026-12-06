@@ -243,7 +243,6 @@ jobs:
           pattern: coverage-data-py*
           merge-multiple: true
           path: coverage-artifacts
-          if-no-files-found: warn
 
       - name: Combine and report coverage
         run: |
@@ -377,7 +376,7 @@ jobs:
           exit-code: 1
 
       - name: Upload Trivy SARIF
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: ${{ !cancelled() }}
         continue-on-error: true
         with:
@@ -390,7 +389,7 @@ jobs:
         run: make zizmor
 
       - name: Upload Zizmor SARIF
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: ${{ !cancelled() }}
         continue-on-error: true
         with:
