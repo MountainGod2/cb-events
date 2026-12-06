@@ -16,6 +16,13 @@ Or with uv:
 uv add cb-events
 ```
 
+## Dependency floor policy
+
+This package keeps runtime dependency lower bounds relaxed to maximize
+compatibility across environments. In security-sensitive deployments,
+prefer regularly updating to the latest compatible patch releases (especially
+`aiohttp`) rather than relying on minimum-version floors.
+
 For contributor setup, see [CONTRIBUTING.md](https://github.com/MountainGod2/cb-events/blob/main/CONTRIBUTING.md).
 
 ## API Token
