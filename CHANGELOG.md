@@ -1,6 +1,55 @@
 # CHANGELOG
 
 
+## v11.1.0 (2026-12-06)
+
+### Bug Fixes
+
+- **client**: Compute exponential backoff without raising `OverflowError` for very large
+  `retry_attempts` ([#573](https://github.com/MountainGod2/cb-events/pull/573),
+  [`b733081`](https://github.com/MountainGod2/cb-events/commit/b733081ca24fa125a5c25c6bb1f7fe95a01fb3a8))
+
+- **client**: Make `close()` wait for the in-flight poll and always close an owned session, even if
+  cancelled mid-wait ([#573](https://github.com/MountainGod2/cb-events/pull/573),
+  [`b733081`](https://github.com/MountainGod2/cb-events/commit/b733081ca24fa125a5c25c6bb1f7fe95a01fb3a8))
+
+- **client**: Register the poll task only inside the guarded block and skip URL masking when debug
+  logging is off ([#573](https://github.com/MountainGod2/cb-events/pull/573),
+  [`b733081`](https://github.com/MountainGod2/cb-events/commit/b733081ca24fa125a5c25c6bb1f7fe95a01fb3a8))
+
+- **models**: Report deeply nested payloads as exceeding the nesting limit instead of as reference
+  cycles ([#573](https://github.com/MountainGod2/cb-events/pull/573),
+  [`b733081`](https://github.com/MountainGod2/cb-events/commit/b733081ca24fa125a5c25c6bb1f7fe95a01fb3a8))
+
+### Build System
+
+- **deps**: Widen runtime lower bounds to `aiohttp>=3.9.0`, `yarl>=1.10.0`, and
+  `typing-extensions>=4.10.0` ([#573](https://github.com/MountainGod2/cb-events/pull/573),
+  [`b733081`](https://github.com/MountainGod2/cb-events/commit/b733081ca24fa125a5c25c6bb1f7fe95a01fb3a8))
+
+### Features
+
+- **client**: End async iteration cleanly when the client is closed, even from inside the loop body
+  ([#573](https://github.com/MountainGod2/cb-events/pull/573),
+  [`b733081`](https://github.com/MountainGod2/cb-events/commit/b733081ca24fa125a5c25c6bb1f7fe95a01fb3a8))
+
+- **client**: Honor `Retry-After` on retryable responses, floored at the backoff and capped at
+  `retry_max_delay` ([#573](https://github.com/MountainGod2/cb-events/pull/573),
+  [`b733081`](https://github.com/MountainGod2/cb-events/commit/b733081ca24fa125a5c25c6bb1f7fe95a01fb3a8))
+
+- **client**: Replace stamina with built-in retries and make close() cooperative
+  ([#573](https://github.com/MountainGod2/cb-events/pull/573),
+  [`b733081`](https://github.com/MountainGod2/cb-events/commit/b733081ca24fa125a5c25c6bb1f7fe95a01fb3a8))
+
+- **client**: Stop in-flight polls with a closing event and export `PollingStoppedError`
+  ([#573](https://github.com/MountainGod2/cb-events/pull/573),
+  [`b733081`](https://github.com/MountainGod2/cb-events/commit/b733081ca24fa125a5c25c6bb1f7fe95a01fb3a8))
+
+- **parser**: List invalid field paths in strict-validation errors
+  ([#573](https://github.com/MountainGod2/cb-events/pull/573),
+  [`b733081`](https://github.com/MountainGod2/cb-events/commit/b733081ca24fa125a5c25c6bb1f7fe95a01fb3a8))
+
+
 ## v11.0.1 (2026-11-25)
 
 ### Bug Fixes
