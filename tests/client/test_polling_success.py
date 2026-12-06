@@ -7,8 +7,7 @@ from aioresponses import aioresponses
 from pydantic import ValidationError
 
 from cb_events import ClientConfig, EventType, StrictValidationError
-from tests.conftest import EventClientFactory
-from tests.helpers import SAMPLE_EVENT_TYPES, make_event, make_response
+from tests.helpers import SAMPLE_EVENT_TYPES, EventClientFactory, make_event, make_response
 
 
 @pytest.mark.parametrize("method", SAMPLE_EVENT_TYPES)
@@ -118,6 +117,7 @@ async def test_strict_validation_raises_on_invalid_nested_payload(
             await client.poll()
 
     assert isinstance(exc_info.value.__cause__, ValidationError)
+    assert "tokens" in str(exc_info.value)
 
 
 async def test_lenient_validation_skips_invalid_events(

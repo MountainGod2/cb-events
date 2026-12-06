@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from enum import StrEnum
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
@@ -24,10 +23,9 @@ from ._exceptions import (
 from ._models import Event
 from ._utils import (
     TRUNCATE_LENGTH,
-    UrlValidationError,
-    UrlValidationReason,
+    next_url_validation_message,
     truncate_text,
-    validate_https_host_no_port,
+    validate_https_url,
 )
 
 if TYPE_CHECKING:
@@ -39,21 +37,8 @@ _logger = logging.getLogger(__name__)
 _TIMEOUT_STATUS_MESSAGE = "waited too long"
 
 
-class _NextUrlParseReason(StrEnum):
-    """Stable reasons for absolute nextUrl parsing failures."""
-
-    NOT_ABSOLUTE = "not_absolute"
-
-
-class _NextUrlParseError(ValueError):
-    """Absolute nextUrl parsing failure with a stable reason code."""
-
-    reason: _NextUrlParseReason
-
-    def __init__(self, reason: _NextUrlParseReason) -> None:
-        """Initialize from a structured parsing reason."""
-        super().__init__(reason.value)
-        self.reason = reason
+class _RelativeUrlError(ValueError):
+    """Raised when nextUrl has no URL scheme."""
 
 
 @dataclass(frozen=True)
@@ -94,7 +79,7 @@ def _parse_json_object(text: str) -> dict[str, object]:
         EventsError: If JSON is malformed or top-level is not an object.
     """
     try:
-        data: object = json.loads(text)  # pyright: ignore[reportAny]
+        data: object = json.loads(text)
     except (json.JSONDecodeError, RecursionError) as exc:
         message = (
             exc.msg if isinstance(exc, json.JSONDecodeError) else "input exceeds nesting limits"
@@ -113,17 +98,23 @@ def _log_validation_error(
 ) -> None:
     """Log a warning for an event that failed Pydantic validation."""
     event_id = item.get("id", "<unknown>") if _is_json_object(item) else "<unknown>"
+    fields = _validation_error_fields(exc)
+    _logger.warning(
+        "Skipping invalid event %s (invalid fields: %s)",
+        event_id,
+        ", ".join(fields),
+    )
+
+
+def _validation_error_fields(exc: ValidationError) -> list[str]:
+    """Return unique, sorted field paths from a ValidationError."""
     fields: set[str] = set()
     for detail in exc.errors():
         location = detail.get("loc")
         if not location:
             continue
         fields.add(".".join(str(part) for part in location))
-    _logger.warning(
-        "Skipping invalid event %s (invalid fields: %s)",
-        event_id,
-        ", ".join(sorted(fields)),
-    )
+    return sorted(fields)
 
 
 def _parse_event(
@@ -150,7 +141,10 @@ def _parse_event(
         )
     except ValidationError as exc:
         if strict:
+            fields = _validation_error_fields(exc)
             msg = "Strict validation failed."
+            if fields:
+                msg = f"{msg} Invalid fields: {', '.join(fields)}."
             raise StrictValidationError(msg) from exc
         _log_validation_error(item, exc)
         return None
@@ -185,11 +179,11 @@ def _resolve_absolute_url(
         Tuple of (absolute URL, parsed URL object).
 
     Raises:
-        _NextUrlParseError: If the URL has no scheme.
+        _RelativeUrlError: If the URL has no scheme.
     """
     parsed = URL(stripped)
     if not parsed.scheme:
-        raise _NextUrlParseError(_NextUrlParseReason.NOT_ABSOLUTE)
+        raise _RelativeUrlError
     return str(parsed), parsed
 
 
@@ -203,27 +197,8 @@ def _has_invalid_port(value: str) -> bool:
     try:
         _ = parsed.port
     except ValueError:
-        return bool("://" in value and "@" not in authority)
+        return "://" in value and "@" not in authority
     return False
-
-
-def _next_url_validation_message(reason: UrlValidationReason) -> str:
-    """Map a URL validation reason to an API response error message."""
-    return {
-        UrlValidationReason.USER_INFO: (
-            "Invalid API response: 'nextUrl' must not contain user information."
-        ),
-        UrlValidationReason.SCHEME: "Invalid nextUrl scheme; only https is allowed.",
-        UrlValidationReason.CUSTOM_PORT: (
-            "Invalid API response: 'nextUrl' must not contain a custom port."
-        ),
-        UrlValidationReason.MISSING_HOST: (
-            "Invalid API response: 'nextUrl' must include a hostname."
-        ),
-        UrlValidationReason.HOST_NOT_ALLOWED: (
-            "Invalid API response: 'nextUrl' host is not allowed."
-        ),
-    }[reason]
 
 
 def _validate_present_next_url(
@@ -255,7 +230,7 @@ def _validate_present_next_url(
 
     try:
         absolute, parsed = _resolve_absolute_url(stripped)
-    except _NextUrlParseError:
+    except _RelativeUrlError:
         msg = "Invalid API response: 'nextUrl' must be an absolute URL."
         raise EventsError(msg, response_text=response_text) from None
     except ValueError:
@@ -267,11 +242,10 @@ def _validate_present_next_url(
         raise EventsError(msg, response_text=response_text) from None
 
     allowed_host = (context.parsed_base_url.host or "").lower()
-    try:
-        _ = validate_https_host_no_port(parsed, {allowed_host})
-    except UrlValidationError as exc:
-        msg = _next_url_validation_message(exc.reason)
-        raise EventsError(msg, response_text=response_text) from None
+    _, reason = validate_https_url(parsed, allowed_hosts={allowed_host})
+    if reason is not None:
+        msg = next_url_validation_message(reason)
+        raise EventsError(msg, response_text=response_text)
 
     return absolute
 
@@ -296,7 +270,7 @@ def _extract_next_url_from_timeout(
     text: str,
     *,
     context: ParserContext,
-    log_next_url: Callable[[str], None],
+    log_next_url: Callable[[str], None] | None,
 ) -> str | None:
     """Extract nextUrl from long-poll timeout responses.
 
@@ -307,7 +281,7 @@ def _extract_next_url_from_timeout(
     Args:
         text: Raw response body.
         context: Parsing context used for nextUrl validation.
-        log_next_url: Callback used to log a masked nextUrl.
+        log_next_url: Optional callback used to log a masked nextUrl.
 
     Returns:
         Normalized nextUrl when present on a continuation response; otherwise None.
@@ -335,7 +309,8 @@ def _extract_next_url_from_timeout(
             context.username,
         )
 
-    log_next_url(validated)
+    if log_next_url is not None:
+        log_next_url(validated)
     return validated
 
 
@@ -374,7 +349,7 @@ def _parse_json_response(
             raise EventsError(msg, response_text=text)
         raw_events_list = raw_events_obj
     else:
-        raw_events_list = []
+        raw_events_list: list[object] = []
 
     events = _parse_events(
         raw_events_list,
@@ -397,7 +372,7 @@ def process_response(
     *,
     context: ParserContext,
     strict_validation: bool,
-    log_next_url: Callable[[str], None],
+    log_next_url: Callable[[str], None] | None,
 ) -> tuple[list[Event], str | None]:
     """Process an HTTP response and return parsed events and nextUrl.
 
@@ -406,7 +381,7 @@ def process_response(
         text: Raw response body.
         context: Parsing context.
         strict_validation: Whether invalid events should raise validation errors.
-        log_next_url: Callback used to log a masked nextUrl.
+        log_next_url: Optional callback used to log a masked nextUrl.
 
     Returns:
         Tuple of (events, nextUrl).

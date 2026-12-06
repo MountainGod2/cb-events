@@ -2,7 +2,7 @@
 
 ## Requirements
 
-Python >= 3.11
+Python >= 3.11.5
 
 ## Install
 
@@ -16,28 +16,14 @@ Or with uv:
 uv add cb-events
 ```
 
-## Development
+## Dependency floor policy
 
-```bash
-git clone https://github.com/MountainGod2/cb-events.git
-cd cb-events
-make setup
-```
+This package keeps runtime dependency lower bounds relaxed to maximize
+compatibility across environments. In security-sensitive deployments,
+prefer regularly updating to the latest compatible patch releases (especially
+`aiohttp`) rather than relying on minimum-version floors.
 
-Useful local commands:
-
-```bash
-make help
-make ci
-make test
-```
-
-Optional advanced commands:
-
-```bash
-make security-full
-make check-all
-```
+For contributor setup, see [CONTRIBUTING.md](https://github.com/MountainGod2/cb-events/blob/main/CONTRIBUTING.md).
 
 ## API Token
 

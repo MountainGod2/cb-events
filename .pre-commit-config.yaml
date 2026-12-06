@@ -37,7 +37,7 @@ repos:
         name: check github workflows
 
   - repo: https://github.com/renovatebot/pre-commit-hooks
-    rev: 44.264.1
+    rev: 45.16.2
     hooks:
       - id: renovate-config-validator
         args: [--strict]
@@ -57,9 +57,9 @@ repos:
 
   - repo: local
     hooks:
-      - id: basedpyright
-        name: basedpyright
-        entry: uv run --frozen basedpyright
+      - id: pyrefly
+        name: pyrefly
+        entry: bash -c 'uv run --frozen pyrefly check src --preset strict && uv run --frozen pyrefly check tests --preset basic'
         language: system
         types_or: [python, toml]
         pass_filenames: false

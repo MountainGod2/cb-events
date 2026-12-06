@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import logging
 from enum import Enum, auto
-from http import HTTPStatus
 from typing import TYPE_CHECKING, Final
 from urllib.parse import quote, unquote
 
@@ -16,13 +15,13 @@ from typing_extensions import override
 from yarl import URL
 
 from ._config import ClientConfig
-from ._exceptions import CF_SERVER_ERROR_CODES, EventsError, EventsUrlError
+from ._exceptions import EventsError, EventsUrlError, PollingStoppedError
 from ._parser import (
     ParserContext,
     process_response,
 )
-from ._request import AuthRetryOptions, perform_request_attempt, request_with_retry
-from ._utils import UrlValidationError, UrlValidationReason, validate_https_host_no_port
+from ._request import perform_request_attempt, request_with_retry
+from ._utils import events_url_validation_message, validate_https_url
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -53,16 +52,6 @@ _CONNECT_TIMEOUT: Final[int] = 10
 _SESSION_TIMEOUT_BUFFER: Final[int] = 5
 """Extra seconds added to the client timeout."""
 
-_RETRY_STATUS_CODES: Final[frozenset[int]] = frozenset({
-    HTTPStatus.INTERNAL_SERVER_ERROR.value,
-    HTTPStatus.BAD_GATEWAY.value,
-    HTTPStatus.SERVICE_UNAVAILABLE.value,
-    HTTPStatus.GATEWAY_TIMEOUT.value,
-    HTTPStatus.TOO_MANY_REQUESTS.value,
-    *CF_SERVER_ERROR_CODES,
-})
-"""HTTP status codes retried with exponential backoff."""
-
 _CLIENT_CLOSING_MESSAGE: Final[str] = "Client is closing or closed."
 """Error raised when polling while closing or closed."""
 
@@ -84,8 +73,9 @@ _CLIENT_ALREADY_OPEN_MESSAGE: Final[str] = (
 _CLIENT_SESSION_CLOSED_MESSAGE: Final[str] = "Injected client session is already closed."
 """Error raised when entering with a caller-owned session that cannot be reused."""
 
-_POLL_CANCELLED_ON_CLOSE_MESSAGE: Final[str] = "Polling cancelled because client is closing."
-"""Error raised when close() cancels an active poll."""
+_POLL_STOPPED_ON_CLOSE_MESSAGE: Final[str] = "Polling stopped because client is closing."
+"""Error raised when close() interrupts an active poll."""
+
 
 _SUPPORTED_EVENTS_HOSTS: Final[dict[str, str]] = {
     "eventsapi.chaturbate.com": BASE_URL,
@@ -138,28 +128,15 @@ def _parse_events_url(events_url: str) -> tuple[str, str, str]:
         msg = "Events URL must not include query parameters or fragments."
         raise EventsUrlError(msg)
 
-    try:
-        normalized_host = validate_https_host_no_port(
-            parsed,
-            _SUPPORTED_EVENTS_HOSTS,
-        )
-    except UrlValidationError as exc:
-        messages = {
-            UrlValidationReason.USER_INFO: "Events URL must not include user information.",
-            UrlValidationReason.SCHEME: "Events URL must use https.",
-            UrlValidationReason.CUSTOM_PORT: "Events URL must not include a custom port.",
-            UrlValidationReason.MISSING_HOST: (
-                "Events URL host is not supported. "
-                "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
-            ),
-            UrlValidationReason.HOST_NOT_ALLOWED: (
-                "Events URL host is not supported. "
-                "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
-            ),
-        }
-        msg = messages[exc.reason]
-        raise EventsUrlError(msg) from None
-
+    normalized_host, error_reason = validate_https_url(
+        parsed, allowed_hosts=_SUPPORTED_EVENTS_HOSTS
+    )
+    if error_reason is not None:
+        msg = events_url_validation_message(error_reason)
+        raise EventsUrlError(msg)
+    if normalized_host is None:
+        msg = "Events URL must match https://<host>/events/<username>/<token>/"
+        raise EventsUrlError(msg)
     base_url = _SUPPORTED_EVENTS_HOSTS[normalized_host]
 
     parts = [part for part in parsed.raw_parts if part not in {"", "/"}]
@@ -179,11 +156,6 @@ def _parse_events_url(events_url: str) -> tuple[str, str, str]:
     return base_url, username, token
 
 
-def _mask_token() -> str:
-    """Mask token for logging."""
-    return "***"
-
-
 def _mask_url(url: str, token: str) -> str:
     """Mask token-shaped path/query components.
 
@@ -193,7 +165,7 @@ def _mask_url(url: str, token: str) -> str:
     Returns:
         URL with exact token components replaced by a fixed marker.
     """
-    masked = _mask_token()
+    masked = "***"
     parsed = URL(url)
     masked_path_parts = [
         masked if unquote(part) == token else part for part in parsed.raw_path.split("/")
@@ -241,18 +213,13 @@ class EventClient:
             base_url=self.base_url,
             parsed_base_url=URL(self.base_url),
         )
-        self._active_poll_tasks: set[asyncio.Task[list[Event]]] = set()
         self._state: _ClientState = _ClientState.NEW
+        self._closing: asyncio.Event = asyncio.Event()
         self._next_url: str | None = None
         self._polling_semaphore: asyncio.Semaphore = asyncio.Semaphore(1)
         self._rate_limiter: AsyncLimiter = rate_limiter or AsyncLimiter(
             max_rate=_DEFAULT_MAX_RATE,
             time_period=_DEFAULT_TIME_PERIOD,
-        )
-        self._auth_retry_options: AuthRetryOptions = AuthRetryOptions(
-            status_codes=self._config.auth_retry_status_codes,
-            attempts=self._config.auth_retry_attempts,
-            delay=self._config.auth_retry_delay,
         )
 
     @property
@@ -282,7 +249,7 @@ class EventClient:
         Returns:
             Masked representation revealing only limited token characters.
         """
-        return f"EventClient(username='{self.username}', token='{_mask_token()}')"
+        return f"EventClient(username='{self.username}', token='***')"
 
     async def __aenter__(self) -> Self:
         """Open the HTTP session on context entry.
@@ -342,7 +309,7 @@ class EventClient:
         )
         return str(poll_url.with_query(timeout=self._config.timeout))
 
-    async def _perform_request_attempt(self, url: str) -> tuple[int, str]:
+    async def _send_request(self, url: str) -> tuple[int, str]:
         """Perform one HTTP request attempt."""
         # Session may be set to None by close() between retry attempts.
         if self._session is None:
@@ -353,9 +320,7 @@ class EventClient:
             session=self._session,
             rate_limiter=self._rate_limiter,
             url=url,
-            retry_status_codes=_RETRY_STATUS_CODES,
-            auth_retry=self._auth_retry_options,
-            username=self._username,
+            retry_auth_status_codes=self._config.auth_retry_status_codes,
         )
 
     async def _request(self, url: str) -> tuple[int, str]:
@@ -366,7 +331,7 @@ class EventClient:
         return await request_with_retry(
             url=url,
             config=self._config,
-            perform_attempt=self._perform_request_attempt,
+            perform_attempt=self._send_request,
             username=self._username,
         )
 
@@ -379,48 +344,59 @@ class EventClient:
             List of events received, or an empty list on timeout.
 
         Raises:
-            EventsError: If shutdown has started.
-            asyncio.CancelledError: If close() cancels this poll.
-        """  # ruff: ignore[docstring-extraneous-exception]  # Called function may raise asyncio.CancelledError
+            EventsError: If called before context entry or if request handling fails.
+            PollingStoppedError: If close() has started or interrupts an in-flight poll.
+        """
         if self._state is _ClientState.NEW:
             raise EventsError(_CLIENT_NOT_INITIALIZED_MESSAGE)
         if self._state is not _ClientState.OPEN:
-            raise EventsError(_CLIENT_CLOSING_MESSAGE)
-
-        current_task = asyncio.current_task()
-        if current_task is None:  # pragma: no cover
-            # asyncio guarantees a current task exists inside a running coroutine.
-            msg = "Unable to resolve current asyncio task."
-            raise EventsError(msg)
+            raise PollingStoppedError(_CLIENT_CLOSING_MESSAGE)
 
         async with self._polling_semaphore:
             if self._state is not _ClientState.OPEN:
-                raise EventsError(_CLIENT_CLOSING_MESSAGE)
-            self._active_poll_tasks.add(current_task)
+                raise PollingStoppedError(_CLIENT_CLOSING_MESSAGE)
             request_next_url = self._next_url
 
             url = self._build_url(next_url=request_next_url)
-            _logger.debug("Polling %s", _mask_url(url, self._token))
-
+            if _logger.isEnabledFor(logging.DEBUG):
+                _logger.debug("Polling %s", _mask_url(url, self._token))
+            request_task = asyncio.create_task(self._request(url))
+            closing_task = asyncio.create_task(self._closing.wait())
             try:
-                status, text = await self._request(url)
-
-                events, next_url = process_response(
-                    status=status,
-                    text=text,
-                    context=self._parser_context,
-                    strict_validation=self._config.strict_validation,
-                    log_next_url=lambda next_url: _logger.debug(
-                        "Received nextUrl from timeout response: %s",
-                        _mask_url(next_url, self._token),
-                    ),
+                done, _ = await asyncio.wait(
+                    (request_task, closing_task),
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if closing_task in done:
+                    raise PollingStoppedError(_POLL_STOPPED_ON_CLOSE_MESSAGE)
+                status, text = await request_task
+            finally:
+                for task in (request_task, closing_task):
+                    if not task.done():
+                        task.cancel()
+                _ = await asyncio.gather(
+                    request_task,
+                    closing_task,
+                    return_exceptions=True,
                 )
 
-                if self._state is _ClientState.OPEN:
-                    self._next_url = next_url
-                return events
-            finally:
-                self._active_poll_tasks.discard(current_task)
+            def log_next_url(next_url: str) -> None:
+                _logger.debug(
+                    "Received nextUrl from timeout response: %s",
+                    _mask_url(next_url, self._token),
+                )
+
+            events, next_url = process_response(
+                status=status,
+                text=text,
+                context=self._parser_context,
+                strict_validation=self._config.strict_validation,
+                log_next_url=log_next_url if _logger.isEnabledFor(logging.DEBUG) else None,
+            )
+
+            if self._state is _ClientState.OPEN:
+                self._next_url = next_url
+            return events
 
     async def __aiter__(self) -> AsyncIterator[Event]:
         """Yield events continuously from the API.
@@ -439,7 +415,10 @@ class EventClient:
             Poll position is tracked with nextUrl between iterations.
         """  # ruff: ignore[docstring-extraneous-exception]  # Called functions raise AuthError/EventsError on failure.
         while True:
-            events = await self.poll()
+            try:
+                events = await self.poll()
+            except PollingStoppedError:
+                break
             for event in events:
                 yield event
 
@@ -450,54 +429,38 @@ class EventClient:
         Internally created sessions are closed; caller-owned injected sessions
         remain open. After close(), the instance cannot be reopened.
 
-        Raises:
-            asyncio.CancelledError: If the caller of close() is cancelled while
-                waiting for in-flight polls to finish shutting down.
         """
         if self._state is _ClientState.CLOSED:
             return
 
         self._state = _ClientState.CLOSING
+        self._closing.set()
         session = self._session
         self._session = None
         self._next_url = None
         try:
-            current_task = asyncio.current_task()
-            poll_tasks = [
-                task
-                for task in self._active_poll_tasks
-                if task is not current_task and not task.done()
-            ]
-
-            for poll_task in poll_tasks:
-                poll_task.cancel()  # pyright: ignore[reportUnusedCallResult]
-
-            for poll_task in poll_tasks:
-                try:
-                    await poll_task
-                except asyncio.CancelledError:
-                    current_task = asyncio.current_task()
-                    if current_task is not None and current_task.cancelling():
-                        raise
-                except EventsError:
+            try:
+                async with self._polling_semaphore:
                     pass
-        finally:
-            self._active_poll_tasks.clear()
-
-            if session is not None and self._owns_session:
-                close_task = asyncio.create_task(session.close())
-                try:
-                    await asyncio.shield(close_task)
-                except asyncio.CancelledError:
-                    _logger.warning(
-                        "Session close for user %s was cancelled; waiting for shutdown to finish.",
-                        self.username,
-                    )
+            finally:
+                if session is not None and self._owns_session:
+                    close_task = asyncio.create_task(session.close())
                     try:
                         await asyncio.shield(close_task)
+                    except asyncio.CancelledError:
+                        _logger.warning(
+                            (
+                                "Session close for user %s was cancelled; "
+                                "waiting for shutdown to finish."
+                            ),
+                            self.username,
+                        )
+                        try:
+                            await asyncio.shield(close_task)
+                        except (ClientError, OSError, RuntimeError) as exc:
+                            _logger.warning("Error closing session (%s).", type(exc).__name__)
+                        raise
                     except (ClientError, OSError, RuntimeError) as exc:
                         _logger.warning("Error closing session (%s).", type(exc).__name__)
-                    raise
-                except (ClientError, OSError, RuntimeError) as exc:
-                    _logger.warning("Error closing session (%s).", type(exc).__name__)
+        finally:
             self._state = _ClientState.CLOSED

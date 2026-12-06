@@ -1,22 +1,18 @@
-"""Core tests for client initialization, configuration and utils."""
+"""Client URL parsing, masking, and validation tests."""
 
-import asyncio
-from unittest.mock import AsyncMock
 from urllib.parse import quote
 
 import pytest
-from aiohttp import ClientSession
-from aiohttp.client_exceptions import ClientError
 from yarl import URL
 
 from cb_events import ClientConfig, EventClient, EventsError, EventsUrlError
 from cb_events._client import (
     TESTBED_URL,
-    _mask_token,
     _mask_url,
     _parse_events_url,
 )
 from cb_events._parser import _parse_events
+from cb_events._utils import validate_https_url
 from tests.helpers import make_events_url
 
 
@@ -71,6 +67,10 @@ def test_mask_url_keeps_non_token_path_and_query_names_for_short_token() -> None
             "Events URL host is not supported",
         ),
         (
+            "https:///events/user/token/",
+            "Events URL host is not supported",
+        ),
+        (
             "https://eventsapi.chaturbate.com/events/user/",
             "Events URL must match",
         ),
@@ -106,6 +106,53 @@ def test_reject_malformed_ipv6_does_not_claim_custom_port() -> None:
     message = str(exc_info.value)
     assert "custom port" not in message
     assert "must match" in message
+
+
+def test_validate_https_url_returns_normalized_host_or_error_reason() -> None:
+    """validate_https_url should return (normalized_host, None) or (None, error_reason)."""
+    allowed_hosts = {"eventsapi.chaturbate.com", "events.testbed.cb.dev"}
+
+    # Valid URL with uppercase host returns normalized lowercase host
+    valid_url = URL("https://EVENTSAPI.CHATURBATE.COM/events/user/token/")
+    host, reason = validate_https_url(valid_url, allowed_hosts=allowed_hosts)
+    assert host == "eventsapi.chaturbate.com"
+    assert reason is None
+
+    # Valid testbed URL
+    testbed_url = URL("https://events.testbed.cb.dev/events/user/token/")
+    host, reason = validate_https_url(testbed_url, allowed_hosts=allowed_hosts)
+    assert host == "events.testbed.cb.dev"
+    assert reason is None
+
+    # Invalid scheme
+    http_url = URL("http://eventsapi.chaturbate.com/events/user/token/")
+    host, reason = validate_https_url(http_url, allowed_hosts=allowed_hosts)
+    assert host is None
+    assert reason == "scheme"
+
+    # Invalid host
+    invalid_host_url = URL("https://example.com/events/user/token/")
+    host, reason = validate_https_url(invalid_host_url, allowed_hosts=allowed_hosts)
+    assert host is None
+    assert reason == "host_not_allowed"
+
+    # Missing host
+    missing_host_url = URL("https:///events/user/token/")
+    host, reason = validate_https_url(missing_host_url, allowed_hosts=allowed_hosts)
+    assert host is None
+    assert reason == "missing_host"
+
+    # User info
+    user_info_url = URL("https://user@eventsapi.chaturbate.com/events/user/token/")
+    host, reason = validate_https_url(user_info_url, allowed_hosts=allowed_hosts)
+    assert host is None
+    assert reason == "user_info"
+
+    # Custom port
+    custom_port_url = URL("https://eventsapi.chaturbate.com:8443/events/user/token/")
+    host, reason = validate_https_url(custom_port_url, allowed_hosts=allowed_hosts)
+    assert host is None
+    assert reason == "custom_port"
 
 
 @pytest.mark.parametrize(
@@ -253,11 +300,6 @@ def test_mask_url_decodes_path_token_with_encoded_slash_colon_and_at_sign() -> N
     assert parsed.parts[-2] == f"prefix-{token}-suffix"
 
 
-def test_mask_token_various_lengths() -> None:
-    """_mask_token should use a fixed marker that does not reveal length."""
-    assert _mask_token() == "***"
-
-
 def test_parse_events_strict_and_lenient(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -334,142 +376,16 @@ def test_eventclient_public_state_is_read_only() -> None:
     """Callers should not be able to replace identity or runtime state fields."""
     client = EventClient(make_events_url("user", "test_token"))
 
+    username_attr = "username"
+    base_url_attr = "base_url"
+    config_attr = "config"
+    session_attr = "session"
+
     with pytest.raises(AttributeError):
-        client.username = "other"  # pyright: ignore[reportAttributeAccessIssue]
+        setattr(client, username_attr, "other")
     with pytest.raises(AttributeError):
-        client.base_url = "https://example.com"  # pyright: ignore[reportAttributeAccessIssue]
+        setattr(client, base_url_attr, "https://example.com")
     with pytest.raises(AttributeError):
-        client.config = ClientConfig(timeout=1)  # pyright: ignore[reportAttributeAccessIssue]
+        setattr(client, config_attr, ClientConfig(timeout=1))
     with pytest.raises(AttributeError):
-        client.session = None  # pyright: ignore[reportAttributeAccessIssue]
-
-
-async def test_close_called_twice_does_not_raise() -> None:
-    """Calling close() twice should be a no-op on the second call."""
-    client = EventClient(make_events_url("user", "test_token"))
-    await client.close()
-    await client.close()
-
-
-async def test_properties_accessible_after_close() -> None:
-    """Username and session state should remain accessible after close()."""
-    client = EventClient(make_events_url("user", "test_token"))
-    await client.close()
-    assert client.username == "user"
-    assert client.session is None
-
-
-async def test_poll_after_close_raises_terminal_state() -> None:
-    """Polling after close should fail with a terminal lifecycle error."""
-    client = EventClient(make_events_url("user", "test_token"))
-    await client.close()
-
-    with pytest.raises(EventsError, match="closing or closed"):
-        await client.poll()
-
-
-async def test_enter_after_close_raises_terminal_state() -> None:
-    """A closed client should not support re-entry."""
-    client = EventClient(make_events_url("user", "test_token"))
-
-    async with client:
-        pass
-
-    with pytest.raises(EventsError, match="cannot be reopened"):
-        async with client:
-            pass
-
-
-async def test_reentering_open_client_raises() -> None:
-    """Re-entering an already open client should be rejected."""
-    client = EventClient(make_events_url("user", "test_token"))
-
-    async with client:
-        with pytest.raises(EventsError, match="already open"):
-            async with client:
-                pass
-
-
-def test_config_property_returns_original_config() -> None:
-    """Config property should expose the same immutable config instance."""
-    config = ClientConfig(timeout=7, retry_attempts=3)
-    client = EventClient(make_events_url("user", "test_token"), config=config)
-    assert client.config is config
-
-
-@pytest.mark.parametrize(
-    "exc_instance",
-    [
-        ClientError("connection reset"),
-        OSError("broken pipe"),
-        RuntimeError("event loop closed"),
-    ],
-    ids=["ClientError", "OSError", "RuntimeError"],
-)
-async def test_close_logs_warning_when_session_close_raises(
-    exc_instance: Exception,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """Errors raised by session.close() should log warnings, not propagate."""
-    client = EventClient(make_events_url("user", "test_token"))
-
-    mock_session = AsyncMock()
-    mock_session.close = AsyncMock(side_effect=exc_instance)
-    client._session = mock_session  # type: ignore[assignment]
-
-    with caplog.at_level("WARNING"):
-        await client.close()
-
-    assert client.session is None
-    assert "Error closing session" in caplog.text
-
-
-async def test_close_uses_one_shutdown_task_even_if_cancelled() -> None:
-    """A cancellation during shutdown should not restart session cleanup."""
-    client = EventClient(make_events_url("user", "test_token"))
-    close_calls = 0
-    started = asyncio.Event()
-    completed = asyncio.Event()
-
-    class _Session:
-        def __init__(self) -> None:
-            self.closed = False
-
-        async def close(self) -> None:
-            nonlocal close_calls
-            close_calls += 1
-            started.set()
-            await asyncio.sleep(0.05)
-            self.closed = True
-            completed.set()
-
-    session = _Session()
-    client._session = session  # type: ignore[assignment]
-
-    close_task = asyncio.create_task(client.close())
-    await started.wait()
-    close_task.cancel()
-
-    with pytest.raises(asyncio.CancelledError):
-        await close_task
-
-    assert close_calls == 1
-    assert completed.is_set()
-    assert session.closed
-
-
-async def test_injected_session_remains_caller_owned() -> None:
-    """EventClient should use but not close an injected aiohttp session."""
-    session = ClientSession()
-    client = EventClient(
-        make_events_url("user", "test_token"),
-        session=session,
-    )
-
-    try:
-        async with client:
-            assert client.session is session
-        assert client.session is None
-        assert not session.closed
-    finally:
-        await session.close()
+        setattr(client, session_attr, None)

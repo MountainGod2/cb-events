@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal, TypeAlias
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -15,59 +14,65 @@ TRUNCATE_LENGTH: Final[int] = 200
 
 _ELLIPSIS_LENGTH: Final[int] = 3
 
-
-class UrlValidationReason(StrEnum):
-    """Reason codes emitted by URL validation helpers."""
-
-    SCHEME = "scheme"
-    CUSTOM_PORT = "custom_port"
-    MISSING_HOST = "missing_host"
-    HOST_NOT_ALLOWED = "host_not_allowed"
-    USER_INFO = "user_info"
+UrlValidationReason: TypeAlias = Literal[
+    "user_info",
+    "scheme",
+    "custom_port",
+    "missing_host",
+    "host_not_allowed",
+]
 
 
-class UrlValidationError(ValueError):
-    """URL validation failure with a stable reason code."""
+def events_url_validation_message(reason: UrlValidationReason) -> str:
+    """Return user-facing constructor URL guidance for a validation reason."""
+    if reason == "user_info":
+        return "Events URL must not include user information."
+    if reason == "scheme":
+        return "Events URL must use https."
+    if reason == "custom_port":
+        return "Events URL must not include a custom port."
+    return (
+        "Events URL host is not supported. Use eventsapi.chaturbate.com or events.testbed.cb.dev."
+    )
 
-    reason: UrlValidationReason
 
-    def __init__(self, reason: UrlValidationReason) -> None:
-        """Initialize from a structured validation reason."""
-        super().__init__(reason.value)
-        self.reason = reason
+def next_url_validation_message(reason: UrlValidationReason) -> str:
+    """Return API nextUrl guidance for a validation reason."""
+    if reason == "user_info":
+        return "Invalid API response: 'nextUrl' must not contain user information."
+    if reason == "scheme":
+        return "Invalid nextUrl scheme; only https is allowed."
+    if reason == "custom_port":
+        return "Invalid API response: 'nextUrl' must not contain a custom port."
+    if reason == "missing_host":
+        return "Invalid API response: 'nextUrl' must include a hostname."
+    return "Invalid API response: 'nextUrl' host is not allowed."
 
 
-def validate_https_host_no_port(url: URL, allowed_hosts: Collection[str]) -> str:
-    """Validate URL scheme/port/host and return normalized host.
-
-    Args:
-        url: Parsed URL to validate.
-        allowed_hosts: Case-insensitive allow-list of valid hostnames.
+def validate_https_url(
+    url: URL,
+    *,
+    allowed_hosts: Collection[str],
+) -> tuple[str, None] | tuple[None, UrlValidationReason]:
+    """Validate HTTPS URL credentials, port, host, and allow-list.
 
     Returns:
-        Normalized lowercase host when validation succeeds.
-
-    Raises:
-        UrlValidationError: A structured URL validation failure.
+        Tuple of (normalized_host, reason) where:
+        - If valid: (normalized_host_string, None)
+        - If invalid: (None, error_reason)
     """
     if url.user is not None or url.password is not None:
-        raise UrlValidationError(UrlValidationReason.USER_INFO)
-
+        return None, "user_info"
     if url.scheme != "https":
-        raise UrlValidationError(UrlValidationReason.SCHEME)
-
+        return None, "scheme"
     if url.explicit_port is not None:
-        raise UrlValidationError(UrlValidationReason.CUSTOM_PORT)
-
-    host = url.host
-    if not host:
-        raise UrlValidationError(UrlValidationReason.MISSING_HOST)
-
-    normalized_host = host.lower()
-    if normalized_host not in {allowed_host.lower() for allowed_host in allowed_hosts}:
-        raise UrlValidationError(UrlValidationReason.HOST_NOT_ALLOWED)
-
-    return normalized_host
+        return None, "custom_port"
+    if not url.host:
+        return None, "missing_host"
+    normalized_host = url.host.lower()
+    if normalized_host not in {host.lower() for host in allowed_hosts}:
+        return None, "host_not_allowed"
+    return normalized_host, None
 
 
 def truncate_text(text: str, *, limit: int = TRUNCATE_LENGTH) -> str:

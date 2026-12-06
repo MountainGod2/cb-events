@@ -17,8 +17,35 @@ concurrency:
 permissions: {}
 
 jobs:
+  python-policy:
+    name: Python Version Policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.policy.outputs.matrix }}
+      lint-python: ${{ steps.policy.outputs.lint-python }}
+      lowest-direct-python: ${{ steps.policy.outputs.lowest-direct-python }}
+      cross-platform-python: ${{ steps.policy.outputs.cross-platform-python }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read Python version policy
+        id: policy
+        run: |
+          python3 scripts/python_versions.py --validate
+          echo "matrix=$(python3 scripts/python_versions.py --github-matrix)" >> "$GITHUB_OUTPUT"
+          echo "lint-python=$(python3 scripts/python_versions.py --lint-python)" >> "$GITHUB_OUTPUT"
+          echo "lowest-direct-python=$(python3 scripts/python_versions.py --lowest-direct-python)" >> "$GITHUB_OUTPUT"
+          echo "cross-platform-python=$(python3 scripts/python_versions.py --cross-platform-python)" >> "$GITHUB_OUTPUT"
+
   lint:
     name: Lint
+    needs: python-policy
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -32,11 +59,11 @@ jobs:
       - name: Setup uv
         uses: $/.github/actions/setup-uv
         with:
-          python-version: "3.13"
-          cache-suffix: lint-3.13-${{ hashFiles('uv.lock') }}
+          python-version: ${{ needs.python-policy.outputs.lint-python }}
+          cache-suffix: lint-${{ needs.python-policy.outputs.lint-python }}-${{ hashFiles('uv.lock') }}
 
       - name: Sync lint and docs dependencies
-        run: uv sync --group=lint --group=docs --group=test --frozen
+        run: uv sync --group=lint --group=docs --frozen
 
       - name: Run lint checks
         run: make lint
@@ -47,16 +74,15 @@ jobs:
 
   test:
     name: Test (Python ${{ matrix.python-version }})
-    needs: lint
+    needs: [lint, python-policy]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: testing
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ${{ fromJSON(needs.python-policy.outputs.matrix) }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,11 +127,10 @@ jobs:
         run: uv cache prune --ci
 
   test-lowest-direct:
-    name: Test (Python 3.11, lowest-direct)
-    needs: lint
+    name: Test (Python ${{ needs.python-policy.outputs.lowest-direct-python }}, lowest-direct)
+    needs: [lint, python-policy]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: testing
     permissions:
       contents: read
     steps:
@@ -117,8 +142,8 @@ jobs:
       - name: Setup uv
         uses: $/.github/actions/setup-uv
         with:
-          python-version: "3.11"
-          cache-suffix: test-3.11-lowest-direct-${{ hashFiles('pyproject.toml', 'uv.lock') }}
+          python-version: ${{ needs.python-policy.outputs.lowest-direct-python }}
+          cache-suffix: test-${{ needs.python-policy.outputs.lowest-direct-python }}-lowest-direct-${{ hashFiles('pyproject.toml', 'uv.lock') }}
 
       - name: Run tests with lowest direct dependency bounds
         run: make test-cov-lowest-direct
@@ -129,7 +154,7 @@ jobs:
 
   package-smoke:
     name: Package Smoke Test
-    needs: lint
+    needs: [lint, python-policy]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -143,8 +168,8 @@ jobs:
       - name: Setup uv
         uses: $/.github/actions/setup-uv
         with:
-          python-version: "3.13"
-          cache-suffix: package-smoke-3.13-${{ hashFiles('uv.lock') }}
+          python-version: ${{ needs.python-policy.outputs.lint-python }}
+          cache-suffix: package-smoke-${{ needs.python-policy.outputs.lint-python }}-${{ hashFiles('uv.lock') }}
 
       - name: Build distributions
         run: uv build
@@ -182,14 +207,17 @@ jobs:
           assert EventType.TIP.value == "tip"
           PY
 
+      - name: Run example against current source
+        run: uv run --with . examples/event_handling.py --help
+
       - name: Prune uv cache
         if: always()
         run: uv cache prune --ci
 
   coverage-summary:
     name: Coverage Summary
-    if: ${{ !cancelled() }}
-    needs: [test, test-lowest-direct, package-smoke, test-cross-platform]
+    if: ${{ success() }}
+    needs: [test, python-policy]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -203,8 +231,8 @@ jobs:
       - name: Setup uv
         uses: $/.github/actions/setup-uv
         with:
-          python-version: "3.14"
-          cache-suffix: coverage-summary-3.14-${{ hashFiles('pyproject.toml', 'uv.lock') }}
+          python-version: ${{ needs.python-policy.outputs.lint-python }}
+          cache-suffix: coverage-summary-${{ needs.python-policy.outputs.lint-python }}-${{ hashFiles('pyproject.toml', 'uv.lock') }}
 
       - name: Sync test dependencies
         run: uv sync --group=test --frozen
@@ -215,7 +243,6 @@ jobs:
           pattern: coverage-data-py*
           merge-multiple: true
           path: coverage-artifacts
-          if-no-files-found: warn
 
       - name: Combine and report coverage
         run: |
@@ -276,8 +303,8 @@ jobs:
         run: uv cache prune --ci
 
   test-cross-platform:
-    name: Test (${{ matrix.os }}, Python 3.12)
-    needs: lint
+    name: Test (${{ matrix.os }}, Python ${{ needs.python-policy.outputs.cross-platform-python }})
+    needs: [lint, python-policy]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     permissions:
@@ -295,8 +322,8 @@ jobs:
       - name: Setup uv
         uses: $/.github/actions/setup-uv
         with:
-          python-version: "3.12"
-          cache-suffix: test-${{ matrix.os }}-3.12-${{ hashFiles('uv.lock') }}
+          python-version: ${{ needs.python-policy.outputs.cross-platform-python }}
+          cache-suffix: test-${{ matrix.os }}-${{ needs.python-policy.outputs.cross-platform-python }}-${{ hashFiles('uv.lock') }}
 
       - name: Sync test dependencies
         run: uv sync --group=test --frozen
@@ -310,7 +337,7 @@ jobs:
 
   security:
     name: Security
-    needs: [lint]
+    needs: [lint, python-policy]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -325,20 +352,19 @@ jobs:
       - name: Setup uv
         uses: $/.github/actions/setup-uv
         with:
-          python-version: "3.13"
-          cache-suffix: security-3.13-${{ hashFiles('uv.lock') }}
+          python-version: ${{ needs.python-policy.outputs.lint-python }}
+          cache-suffix: security-${{ needs.python-policy.outputs.lint-python }}-${{ hashFiles('uv.lock') }}
 
       - name: Sync security dependencies
         run: uv sync --group=security --frozen
 
       - name: Run uv audit
         id: audit
-        continue-on-error: true
         run: make audit
 
       - name: Run Trivy
         id: trivy
-        continue-on-error: true
+        if: ${{ !cancelled() }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.76.2
@@ -351,7 +377,7 @@ jobs:
 
       - name: Upload Trivy SARIF
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        if: always()
+        if: ${{ !cancelled() }}
         continue-on-error: true
         with:
           sarif_file: trivy.sarif
@@ -359,20 +385,19 @@ jobs:
 
       - name: Run Zizmor
         id: zizmor
-        if: always()
-        continue-on-error: true
+        if: ${{ !cancelled() }}
         run: make zizmor
 
       - name: Upload Zizmor SARIF
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        if: always()
+        if: ${{ !cancelled() }}
         continue-on-error: true
         with:
           sarif_file: zizmor.sarif
           category: zizmor
 
       - name: Publish security summary
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           {
             echo "## Security Scan Summary"
@@ -389,24 +414,6 @@ jobs:
       - name: Prune uv cache
         if: always()
         run: uv cache prune --ci
-
-      - name: Security gate
-        if: always()
-        run: |
-          failed=0
-          declare -A results=(
-            ["uv audit"]="${{ steps.audit.outcome }}"
-            ["Trivy"]="${{ steps.trivy.outcome }}"
-            ["Zizmor"]="${{ steps.zizmor.outcome }}"
-          )
-          for name in "${!results[@]}"; do
-            outcome="${results[$name]}"
-            if [ "$outcome" != "success" ]; then
-              echo "::error title=${name} failed::${name} reported an outcome of '${outcome}'. See the '${name}' step above for details."
-              failed=1
-            fi
-          done
-          exit "$failed"
 
   codeql:
     name: CodeQL (${{ matrix.language }})

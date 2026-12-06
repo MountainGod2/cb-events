@@ -64,9 +64,14 @@ config = ClientConfig(
 Retries are attempted on `429`, `500`, `502`, `503`, `504`, and Cloudflare
 `521-524`.
 
-With default retry settings, the scheduled exponential backoff totals 511 seconds
-(about 8.5 minutes) before jitter, excluding request time. This is backoff delay
-alone: the retry loop has no overall deadline and request durations add to elapsed time.
+The local retry loop with default settings totals 511 seconds
+(about 8.5 minutes) of backoff delay, excluding request time. The retry loop
+has no overall deadline and request durations add to elapsed time. Delays are
+deterministic and are not randomized with jitter.
+
+When a retryable HTTP response includes `Retry-After`, that hint is
+respected as a delay, capped by `retry_max_delay`. HTTP seconds and HTTP-date
+forms are supported.
 
 Authentication statuses can use a separate fixed-delay retry budget.
 By default `auth_retry_attempts=1`, which preserves fail-fast behavior for
@@ -138,15 +143,6 @@ client3 = EventClient(url3, rate_limiter=limiter)
 
 Set the logger to `DEBUG` for verbose polling URLs and event dispatch details.
 Retry warnings are emitted on `cb_events._request`.
-Stamina also emits a separate `stamina.retry_scheduled` record for the same
-retry. To keep the informative client warning without the duplicate, use stdlib
-logging only when Stamina is using its stdlib logging backend:
-
-```python
-import logging
-
-logging.getLogger("stamina").setLevel(logging.ERROR)
-```
 
 ```python
 import logging

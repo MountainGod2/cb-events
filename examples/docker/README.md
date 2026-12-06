@@ -1,8 +1,8 @@
 # Docker Example
 
 Small Docker example for running `cb-events` with the included event handler example.
-
-Installs `cb-events` from PyPI and runs: `examples/event_handling.py`
+The image builds the package from the current repository source and runs: `examples/event_handling.py`
+Runtime dependencies are exported from [uv.lock](../../uv.lock) during the build for reproducibility.
 
 ## Build
 
