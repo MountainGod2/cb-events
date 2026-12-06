@@ -1,14 +1,11 @@
-/src/ @MountainGod2
-/tests/ @MountainGod2
-/scripts/ @MountainGod2
-/examples/ @MountainGod2
+* @MountainGod2
 
-/docs/ @MountainGod2
-/README.md @MountainGod2
-/CHANGELOG.md @MountainGod2
-/CONTRIBUTING.md @MountainGod2
-/CODE_OF_CONDUCT.md @MountainGod2
-
-/.github/*.md @MountainGod2
-/.github/ISSUE_TEMPLATE/ @MountainGod2
-/.github/PULL_REQUEST_TEMPLATE/ @MountainGod2
+# Renovate-managed: intentionally unowned to avoid bot review requests
+pyproject.toml
+uv.lock
+/.pre-commit-config.yaml
+/.github/workflows/
+/.github/actions/
+/examples/event_handling.py
+/examples/event_handling.py.lock
+/examples/docker/Dockerfile
