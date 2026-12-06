@@ -79,7 +79,7 @@ def _parse_json_object(text: str) -> dict[str, object]:
         EventsError: If JSON is malformed or top-level is not an object.
     """
     try:
-        data: object = json.loads(text)  # pyright: ignore[reportAny]
+        data: object = json.loads(text)
     except (json.JSONDecodeError, RecursionError) as exc:
         message = (
             exc.msg if isinstance(exc, json.JSONDecodeError) else "input exceeds nesting limits"
@@ -242,7 +242,7 @@ def _validate_present_next_url(
         raise EventsError(msg, response_text=response_text) from None
 
     allowed_host = (context.parsed_base_url.host or "").lower()
-    _host, reason = validate_https_url(parsed, allowed_hosts={allowed_host})
+    _, reason = validate_https_url(parsed, allowed_hosts={allowed_host})
     if reason is not None:
         msg = next_url_validation_message(reason)
         raise EventsError(msg, response_text=response_text)

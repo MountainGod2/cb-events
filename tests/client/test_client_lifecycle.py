@@ -1,6 +1,7 @@
 """Client lifecycle and async-iteration behavior tests."""
 
 import asyncio
+import json
 from unittest.mock import AsyncMock
 
 import pytest
@@ -9,7 +10,7 @@ from aiohttp.client_exceptions import ClientError
 
 from cb_events import AuthError, ClientConfig, EventClient, EventsError
 from cb_events._exceptions import PollingStoppedError
-from tests.helpers import make_events_url
+from tests.helpers import make_event, make_events_url
 
 
 async def test_close_called_twice_does_not_raise() -> None:
@@ -32,7 +33,7 @@ async def test_poll_after_close_raises_terminal_state() -> None:
     client = EventClient(make_events_url("user", "test_token"))
     await client.close()
 
-    with pytest.raises(EventsError, match="closing or closed"):
+    with pytest.raises(PollingStoppedError, match="closing or closed"):
         await client.poll()
 
 
@@ -156,33 +157,19 @@ async def test_aiter_stops_on_polling_stopped_error() -> None:
     assert events == []
 
 
-async def test_aiter_stops_on_client_closing_message() -> None:
-    """__aiter__ should exit gracefully when client closing error is raised during close."""
+async def test_aiter_stops_when_close_called_inside_loop_body() -> None:
+    """__aiter__ should stop cleanly when close() is called from loop body."""
     client = EventClient(make_events_url("user", "test_token"))
-
-    poll_count = 0
-
-    def poll_until_closing():
-        nonlocal poll_count
-        poll_count += 1
-        if poll_count == 1:
-            return []
-        msg = "Client is closing or closed."
-        raise EventsError(msg)
-
-    client.poll = AsyncMock(side_effect=poll_until_closing)
+    yielded_ids: list[str] = []
+    payload = {"events": [make_event(event_id="evt-close-inside-loop")], "nextUrl": None}
+    client._request = AsyncMock(return_value=(200, json.dumps(payload)))
 
     async with client:
-        iteration_count = 0
-        try:
-            async for _event in client:
-                iteration_count += 1
-                if iteration_count >= 1:
-                    await client.close()
-        except EventsError:
-            pass
+        async for event in client:
+            yielded_ids.append(event.id)
+            await client.close()
 
-    assert iteration_count == 0
+    assert yielded_ids == ["evt-close-inside-loop"]
 
 
 async def test_aiter_propagates_non_closing_errors() -> None:

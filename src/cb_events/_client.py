@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from enum import Enum, auto
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final
 from urllib.parse import quote, unquote
 
 from aiohttp import ClientSession, ClientTimeout
@@ -100,10 +100,6 @@ class _ClientState(Enum):
     """Client has been fully closed and cannot be reopened."""
 
 
-class _ClientClosingError(EventsError):
-    """Internal sentinel raised when polling is rejected during shutdown."""
-
-
 def _validate_non_empty_stripped(value: str, *, field: str, hint: str) -> None:
     """Raise EventsUrlError for empty or padded URL components."""
     if not value or value != value.strip():
@@ -132,13 +128,16 @@ def _parse_events_url(events_url: str) -> tuple[str, str, str]:
         msg = "Events URL must not include query parameters or fragments."
         raise EventsUrlError(msg)
 
-    reason = validate_https_url(parsed, allowed_hosts=_SUPPORTED_EVENTS_HOSTS)
-    normalized_host, error_reason = reason
+    normalized_host, error_reason = validate_https_url(
+        parsed, allowed_hosts=_SUPPORTED_EVENTS_HOSTS
+    )
     if error_reason is not None:
         msg = events_url_validation_message(error_reason)
         raise EventsUrlError(msg)
-
-    base_url = _SUPPORTED_EVENTS_HOSTS[cast("str", normalized_host)]
+    if normalized_host is None:
+        msg = "Events URL must match https://<host>/events/<username>/<token>/"
+        raise EventsUrlError(msg)
+    base_url = _SUPPORTED_EVENTS_HOSTS[normalized_host]
 
     parts = [part for part in parsed.raw_parts if part not in {"", "/"}]
     if len(parts) != 3 or parts[0] != "events":  # ruff: ignore[magic-value-comparison]
@@ -345,18 +344,17 @@ class EventClient:
             List of events received, or an empty list on timeout.
 
         Raises:
-            _ClientClosingError: If shutdown has started before a request begins.
             EventsError: If called before context entry or if request handling fails.
-            PollingStoppedError: If close() interrupts an in-flight poll.
+            PollingStoppedError: If close() has started or interrupts an in-flight poll.
         """
         if self._state is _ClientState.NEW:
             raise EventsError(_CLIENT_NOT_INITIALIZED_MESSAGE)
         if self._state is not _ClientState.OPEN:
-            raise _ClientClosingError(_CLIENT_CLOSING_MESSAGE)
+            raise PollingStoppedError(_CLIENT_CLOSING_MESSAGE)
 
         async with self._polling_semaphore:
             if self._state is not _ClientState.OPEN:
-                raise _ClientClosingError(_CLIENT_CLOSING_MESSAGE)
+                raise PollingStoppedError(_CLIENT_CLOSING_MESSAGE)
             request_next_url = self._next_url
 
             url = self._build_url(next_url=request_next_url)
@@ -375,7 +373,7 @@ class EventClient:
             finally:
                 for task in (request_task, closing_task):
                     if not task.done():
-                        task.cancel()  # pyright: ignore[reportUnusedCallResult]
+                        task.cancel()
                 _ = await asyncio.gather(
                     request_task,
                     closing_task,
@@ -420,8 +418,6 @@ class EventClient:
             try:
                 events = await self.poll()
             except PollingStoppedError:
-                break
-            except _ClientClosingError:
                 break
             for event in events:
                 yield event

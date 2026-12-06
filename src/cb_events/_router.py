@@ -55,10 +55,12 @@ def _is_async_callable(func: object) -> bool:
 def _handler_name(handler: object) -> str:
     """Return a handler name for logging."""
     for attr in ("__name__", "__qualname__"):
-        if name := getattr(handler, attr, None):
-            return name  # pyright: ignore[reportAny]
-    if func := getattr(handler, "func", None):
-        return _handler_name(func)  # pyright: ignore[reportAny]
+        name = getattr(handler, attr, None)
+        if isinstance(name, str) and name:
+            return name
+    func = getattr(handler, "func", None)
+    if func is not None:
+        return _handler_name(func)
     return type(handler).__name__
 
 

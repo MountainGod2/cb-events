@@ -12,6 +12,19 @@ from typing_extensions import override
 _MAX_EVENT_DATA_DEPTH = 100
 
 
+def _enter_container(
+    container: object,
+    active_containers: set[int],
+) -> int:
+    """Track a container id and reject cycles."""
+    container_id = id(container)
+    if container_id in active_containers:
+        msg = "Event payload contains a reference cycle."
+        raise ValueError(msg)
+    active_containers.add(container_id)
+    return container_id
+
+
 class ImmutableMapping(Mapping[str, object]):
     """Read-only mapping with copy and pickle support.
 
@@ -69,11 +82,7 @@ def _transform_event_data(
 
     if isinstance(value, Mapping):
         mapping = cast("Mapping[str, object]", value)
-        container_id = id(mapping)
-        if container_id in seen:
-            msg = "Event payload contains a reference cycle."
-            raise ValueError(msg)
-        seen.add(container_id)
+        container_id = _enter_container(mapping, seen)
         try:
             transformed_mapping = {
                 key: _transform_event_data(
@@ -92,11 +101,7 @@ def _transform_event_data(
 
     if isinstance(value, (list, tuple)):
         sequence = cast("list[object] | tuple[object, ...]", value)
-        container_id = id(sequence)
-        if container_id in seen:
-            msg = "Event payload contains a reference cycle."
-            raise ValueError(msg)
-        seen.add(container_id)
+        container_id = _enter_container(sequence, seen)
         try:
             transformed_sequence = [
                 _transform_event_data(
