@@ -57,13 +57,13 @@ Changelog = "https://github.com/MountainGod2/cb-events/blob/main/CHANGELOG.md"
 [dependency-groups]
 dev = [{ include-group = "lint" }, { include-group = "test" }]
 examples = ["rich==15.0.0"]
-lint = ["pyrefly>=1.5.0", "prek>=0.5.11", "ruff>=0.17.5"]
+lint = ["pyrefly>=1.5.0", "prek>=0.5.12", "ruff>=0.17.5"]
 test = [
     "aioresponses-ng>=0.8.2",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
-    "hypothesis>=6.170.15",
+    "hypothesis>=6.170.23",
     "pytest-timeout>=2.4.0",
 ]
 docs = [
@@ -72,7 +72,7 @@ docs = [
     "mdformat-pyproject>=0.1.1",
     "mkdocstrings-python>=2.0.11",
     "pymdown-extensions>=12.1.2",
-    "zensical>=0.1.3",
+    "zensical>=0.1.4",
 ]
 security = ["zizmor>=1.33.1"]
 build = ["python-semantic-release>=10.7.0", "twine>=7.0.0"]
