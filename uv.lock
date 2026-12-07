@@ -319,7 +319,7 @@ dev = [
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "pytest-timeout", specifier = ">=2.4.0" },
-    { name = "ruff", specifier = ">=0.17.5" },
+    { name = "ruff", specifier = ">=0.17.6" },
 ]
 docs = [
     { name = "mdformat-frontmatter", specifier = ">=2.2.0" },
@@ -333,7 +333,7 @@ examples = [{ name = "rich", specifier = "==15.0.0" }]
 lint = [
     { name = "prek", specifier = ">=0.5.12" },
     { name = "pyrefly", specifier = ">=1.5.0" },
-    { name = "ruff", specifier = ">=0.17.5" },
+    { name = "ruff", specifier = ">=0.17.6" },
 ]
 security = [{ name = "zizmor", specifier = ">=1.33.1" }]
 test = [
