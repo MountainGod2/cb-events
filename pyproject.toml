@@ -57,7 +57,7 @@ Changelog = "https://github.com/MountainGod2/cb-events/blob/main/CHANGELOG.md"
 [dependency-groups]
 dev = [{ include-group = "lint" }, { include-group = "test" }]
 examples = ["rich==15.0.0"]
-lint = ["pyrefly>=1.5.0", "prek>=0.5.12", "ruff>=0.17.5"]
+lint = ["pyrefly>=1.5.0", "prek>=0.5.12", "ruff>=0.17.6"]
 test = [
     "aioresponses-ng>=0.8.2",
     "pytest>=9.2.0",
