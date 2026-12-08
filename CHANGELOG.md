@@ -1,6 +1,15 @@
 # CHANGELOG
 
 
+## v11.1.1 (2026-12-08)
+
+### Bug Fixes
+
+- **examples-deps**: Update dependency cb-events to >=11.1.0
+  ([#577](https://github.com/MountainGod2/cb-events/pull/577),
+  [`6eefa95`](https://github.com/MountainGod2/cb-events/commit/6eefa95fc1337ea15a9b4b91b558d7e64c50324d))
+
+
 ## v11.1.0 (2026-12-06)
 
 ### Bug Fixes
