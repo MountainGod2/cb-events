@@ -242,7 +242,7 @@ wheels = [
 
 [[package]]
 name = "cb-events"
-version = "11.1.0"
+version = "11.1.1"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
@@ -312,7 +312,7 @@ build = [
 ]
 dev = [
     { name = "aioresponses-ng", specifier = ">=0.8.2" },
-    { name = "hypothesis", specifier = ">=6.170.24" },
+    { name = "hypothesis", specifier = ">=6.170.26" },
     { name = "prek", specifier = ">=0.5.12" },
     { name = "pyrefly", specifier = ">=1.5.0" },
     { name = "pytest", specifier = ">=9.2.0" },
@@ -338,7 +338,7 @@ lint = [
 security = [{ name = "zizmor", specifier = ">=1.33.1" }]
 test = [
     { name = "aioresponses-ng", specifier = ">=0.8.2" },
-    { name = "hypothesis", specifier = ">=6.170.24" },
+    { name = "hypothesis", specifier = ">=6.170.26" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
