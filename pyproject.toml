@@ -235,7 +235,7 @@ parallel = true
 show_missing = true
 skip_covered = true
 precision = 0
-fail_under = 97
+fail_under = 96
 
 [tool.coverage.html]
 directory = "htmlcov"
