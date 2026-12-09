@@ -98,6 +98,10 @@ config = ClientConfig(
     exception. Unknown method names are accepted in either mode and preserved
     as `event.raw_method` while `event.type` is `EventType.UNKNOWN`.
 
+    In strict mode, a validation failure does not advance the polling cursor.
+    If your code catches `StrictValidationError` and continues polling with the
+    same client, the same batch can be fetched again.
+
 ## Environment Selection
 
 Pass the upstream URL directly to `EventClient`. The hostname determines production
