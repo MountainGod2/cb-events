@@ -12,7 +12,7 @@ PYTEST_COV_ARGS ?= --cov=src --cov-report=term-missing:skip-covered --cov-report
 PYTHON_VERSIONS = $(or $(shell $(UV) run --no-sync python scripts/python_versions.py --shell),$(error unable to read Python version policy))
 ISOLATED_UV = VIRTUAL_ENV= UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT="$$env_dir" $(UV)
 
-.PHONY: setup format fix lint check-all pre-commit
+.PHONY: setup format fix lint pyrefly check-all pre-commit
 .PHONY: security security-full audit trivy zizmor
 .PHONY: test test-cov test-cov-lowest-direct test-e2e test-live
 .PHONY: docs docs-serve docs-format
@@ -41,6 +41,9 @@ lint: ## Public: Run linting, static checks, docs formatting checks, and complex
 	$(UV) run ruff check
 	$(UV) run --group=docs mdformat --check docs README.md
 	$(UV) run --group=docs zensical build --strict
+	$(MAKE) pyrefly
+
+pyrefly: ## Internal: Run strict source and basic test type checks.
 	$(UV) run pyrefly check src --preset strict
 	$(UV) run pyrefly check tests --preset basic
 
