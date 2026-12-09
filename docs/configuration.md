@@ -105,6 +105,9 @@ config = ClientConfig(
     If your code catches `StrictValidationError` and continues polling with the
     same client, the same batch can be fetched again.
 
+    Strict validation is configured through `ClientConfig`; Pydantic's internal
+    context dictionary is not a public integration API.
+
 ## Environment Selection
 
 Pass the upstream URL directly to `EventClient`. The hostname determines production
