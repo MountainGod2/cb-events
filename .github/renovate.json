@@ -47,6 +47,11 @@
   "timezone": "America/Edmonton",
   "packageRules": [
     {
+      "description": "Example script dependencies are chores",
+      "matchManagers": ["pep723"],
+      "semanticCommitType": "chore"
+    },
+    {
       "description": "Major updates require manual review",
       "matchUpdateTypes": ["major"],
       "labels": ["dependencies", "breaking"],
