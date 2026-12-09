@@ -52,7 +52,11 @@ jobs:
 
       - name: Determine version
         id: version
-        run: uv run semantic-release -v version --no-commit --no-tag
+        run: uv run semantic-release -v version --no-commit --no-tag --skip-build
+
+      - name: Build distributions
+        if: steps.version.outputs.released == 'true'
+        run: uv build
 
       - name: Upload dist
         if: steps.version.outputs.released == 'true'
@@ -173,7 +177,7 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: uv run semantic-release -v --strict version
+        run: uv run semantic-release -v --strict version --skip-build
 
       - name: Prune uv cache
         if: always()
@@ -206,9 +210,8 @@ jobs:
           print-hash: true
           verbose: true
           attestations: true
-          skip-existing: true
 
-      - name: Generate build provenance
+      - name: Generate GitHub build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*
@@ -253,9 +256,8 @@ jobs:
           print-hash: true
           verbose: true
           attestations: true
-          skip-existing: true
 
-      - name: Generate build provenance
+      - name: Generate GitHub build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*

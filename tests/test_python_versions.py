@@ -28,6 +28,18 @@ def test_python_policy_outputs_supported_versions() -> None:
     assert supported
 
 
+def test_python_policy_github_outputs_are_complete() -> None:
+    """GitHub output mode should emit all expected keys."""
+    outputs = dict(line.split("=", maxsplit=1) for line in _run("--github-outputs").splitlines())
+    assert set(outputs) == {
+        "matrix",
+        "lint-python",
+        "lowest-direct-python",
+        "cross-platform-python",
+    }
+    assert json.loads(outputs["matrix"])
+
+
 def test_python_policy_is_consistent() -> None:
     """All operational Python versions and classifiers should agree."""
     _run("--validate")
