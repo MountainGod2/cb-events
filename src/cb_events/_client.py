@@ -24,7 +24,7 @@ from ._request import perform_request_attempt, request_with_retry
 from ._utils import events_url_validation_message, validate_https_url
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Awaitable, Callable
     from types import TracebackType
     from typing import Self
 
@@ -177,6 +177,14 @@ def _mask_url(url: str, token: str) -> str:
     return str(parsed.with_path(masked_path, encoded=True).with_query(masked_query_items))
 
 
+async def _close_owned_session(session: ClientSession) -> None:
+    """Close an owned session and log known transport/runtime errors."""
+    try:
+        await session.close()
+    except (ClientError, OSError, RuntimeError) as exc:
+        _logger.warning("Error closing session (%s).", type(exc).__name__)
+
+
 class EventClient:
     """Async long-poll client for Events API streams.
 
@@ -214,9 +222,11 @@ class EventClient:
             parsed_base_url=URL(self.base_url),
         )
         self._state: _ClientState = _ClientState.NEW
-        self._closing: asyncio.Event = asyncio.Event()
         self._next_url: str | None = None
-        self._polling_semaphore: asyncio.Semaphore = asyncio.Semaphore(1)
+        self._polling_lock: asyncio.Lock = asyncio.Lock()
+        self._inflight_poll_task: asyncio.Task[tuple[int, str]] | None = None
+        self._close_task: asyncio.Task[None] | None = None
+        self._sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
         self._rate_limiter: AsyncLimiter = rate_limiter or AsyncLimiter(
             max_rate=_DEFAULT_MAX_RATE,
             time_period=_DEFAULT_TIME_PERIOD,
@@ -329,11 +339,11 @@ class EventClient:
             raise EventsError(_CLIENT_NOT_INITIALIZED_MESSAGE)
 
         return await request_with_retry(
-            url=url,
             config=self._config,
-            perform_attempt=self._send_request,
+            perform_attempt=lambda: self._send_request(url),
             username=self._username,
             token=self._token,
+            sleep=self._sleep,
         )
 
     async def poll(self) -> list[Event]:
@@ -347,13 +357,14 @@ class EventClient:
         Raises:
             EventsError: If called before context entry or if request handling fails.
             PollingStoppedError: If close() has started or interrupts an in-flight poll.
+            asyncio.CancelledError: If cancellation is requested while not closing.
         """
         if self._state is _ClientState.NEW:
             raise EventsError(_CLIENT_NOT_INITIALIZED_MESSAGE)
         if self._state is not _ClientState.OPEN:
             raise PollingStoppedError(_CLIENT_CLOSING_MESSAGE)
 
-        async with self._polling_semaphore:
+        async with self._polling_lock:
             if self._state is not _ClientState.OPEN:
                 raise PollingStoppedError(_CLIENT_CLOSING_MESSAGE)
             request_next_url = self._next_url
@@ -362,24 +373,16 @@ class EventClient:
             if _logger.isEnabledFor(logging.DEBUG):
                 _logger.debug("Polling %s", _mask_url(url, self._token))
             request_task = asyncio.create_task(self._request(url))
-            closing_task = asyncio.create_task(self._closing.wait())
+            self._inflight_poll_task = request_task
             try:
-                done, _ = await asyncio.wait(
-                    (request_task, closing_task),
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                if closing_task in done:
-                    raise PollingStoppedError(_POLL_STOPPED_ON_CLOSE_MESSAGE)
                 status, text = await request_task
+            except asyncio.CancelledError:
+                if self._state is not _ClientState.OPEN:
+                    raise PollingStoppedError(_POLL_STOPPED_ON_CLOSE_MESSAGE) from None
+                raise
             finally:
-                for task in (request_task, closing_task):
-                    if not task.done():
-                        task.cancel()
-                _ = await asyncio.gather(
-                    request_task,
-                    closing_task,
-                    return_exceptions=True,
-                )
+                if self._inflight_poll_task is request_task:
+                    self._inflight_poll_task = None
 
             def log_next_url(next_url: str) -> None:
                 _logger.debug(
@@ -398,6 +401,21 @@ class EventClient:
             if self._state is _ClientState.OPEN:
                 self._next_url = next_url
             return events
+
+    async def _shutdown(self) -> None:
+        """Finalize shutdown after transitioning to the closing state."""
+        poll_task = self._inflight_poll_task
+        if poll_task is not None and not poll_task.done():
+            poll_task.cancel()
+
+        async with self._polling_lock:
+            pass
+
+        session = self._session
+        self._session = None
+        self._next_url = None
+        if session is not None and self._owns_session:
+            await _close_owned_session(session)
 
     async def __aiter__(self) -> AsyncIterator[Event]:
         """Yield events continuously from the API.
@@ -430,38 +448,29 @@ class EventClient:
         Internally created sessions are closed; caller-owned injected sessions
         remain open. After close(), the instance cannot be reopened.
 
+        Raises:
+            asyncio.CancelledError: If caller cancellation interrupts close().
+
         """
         if self._state is _ClientState.CLOSED:
             return
 
-        self._state = _ClientState.CLOSING
-        self._closing.set()
-        session = self._session
-        self._session = None
-        self._next_url = None
+        if self._close_task is None:
+            self._state = _ClientState.CLOSING
+            self._close_task = asyncio.create_task(self._shutdown())
+
+        close_task = self._close_task
+        if close_task is None:
+            return
+
         try:
-            try:
-                async with self._polling_semaphore:
-                    pass
-            finally:
-                if session is not None and self._owns_session:
-                    close_task = asyncio.create_task(session.close())
-                    try:
-                        await asyncio.shield(close_task)
-                    except asyncio.CancelledError:
-                        _logger.warning(
-                            (
-                                "Session close for user %s was cancelled; "
-                                "waiting for shutdown to finish."
-                            ),
-                            self.username,
-                        )
-                        try:
-                            await asyncio.shield(close_task)
-                        except (ClientError, OSError, RuntimeError) as exc:
-                            _logger.warning("Error closing session (%s).", type(exc).__name__)
-                        raise
-                    except (ClientError, OSError, RuntimeError) as exc:
-                        _logger.warning("Error closing session (%s).", type(exc).__name__)
+            await asyncio.shield(close_task)
+        except asyncio.CancelledError:
+            _logger.warning(
+                "Client close for user %s was cancelled; waiting for shutdown to finish.",
+                self.username,
+            )
+            await asyncio.shield(close_task)
+            raise
         finally:
             self._state = _ClientState.CLOSED

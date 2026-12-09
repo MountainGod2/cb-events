@@ -8,7 +8,6 @@ from importlib.metadata import version
 import pytest
 from aioresponses import aioresponses
 
-import cb_events._request as request_module
 from cb_events import AuthError, ClientConfig, Event, EventClient, EventType, Router, __version__
 from tests.helpers import EventClientFactory, make_event, make_events_url, make_response
 
@@ -108,7 +107,6 @@ async def test_authentication_retry_uses_configured_delay_between_auth_retries(
     event_client_factory: EventClientFactory,
     aioresponses_mock: aioresponses,
     testbed_url_pattern: re.Pattern[str],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Auth retry delay should be awaited for each 401/403 retry before success."""
     success_response = make_response([make_event(EventType.TIP, event_id="1")])
@@ -123,8 +121,6 @@ async def test_authentication_retry_uses_configured_delay_between_auth_retries(
         await original_sleep(0)
         observed_delays.append(delay)
 
-    monkeypatch.setattr(request_module, "_retry_sleep", _fake_sleep)
-
     config = ClientConfig(
         auth_retry_attempts=3,
         auth_retry_delay=0.25,
@@ -133,6 +129,7 @@ async def test_authentication_retry_uses_configured_delay_between_auth_retries(
     )
 
     async with event_client_factory(config=config) as client:
+        client._sleep = _fake_sleep
         events = await client.poll()
 
     assert observed_delays == [0.25, 0.25]
