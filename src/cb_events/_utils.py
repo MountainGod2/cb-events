@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final, Literal, TypeAlias
+from typing import TYPE_CHECKING, Final
 from urllib.parse import quote
 
 if TYPE_CHECKING:
@@ -15,65 +15,77 @@ TRUNCATE_LENGTH: Final[int] = 200
 
 _ELLIPSIS_LENGTH: Final[int] = 3
 
-UrlValidationReason: TypeAlias = Literal[
-    "user_info",
-    "scheme",
-    "custom_port",
-    "missing_host",
-    "host_not_allowed",
-]
 
-
-def events_url_validation_message(reason: UrlValidationReason) -> str:
-    """Return user-facing constructor URL guidance for a validation reason."""
-    if reason == "user_info":
-        return "Events URL must not include user information."
-    if reason == "scheme":
-        return "Events URL must use https."
-    if reason == "custom_port":
-        return "Events URL must not include a custom port."
-    return (
-        "Events URL host is not supported. Use eventsapi.chaturbate.com or events.testbed.cb.dev."
-    )
-
-
-def next_url_validation_message(reason: UrlValidationReason) -> str:
-    """Return API nextUrl guidance for a validation reason."""
-    if reason == "user_info":
-        return "Invalid API response: 'nextUrl' must not contain user information."
-    if reason == "scheme":
-        return "Invalid nextUrl scheme; only https is allowed."
-    if reason == "custom_port":
-        return "Invalid API response: 'nextUrl' must not contain a custom port."
-    if reason == "missing_host":
-        return "Invalid API response: 'nextUrl' must include a hostname."
-    return "Invalid API response: 'nextUrl' host is not allowed."
-
-
-def validate_https_url(
+def validate_events_url(
     url: URL,
     *,
     allowed_hosts: Collection[str],
-) -> tuple[str, None] | tuple[None, UrlValidationReason]:
-    """Validate HTTPS URL credentials, port, host, and allow-list.
+) -> str:
+    """Validate constructor URL and return normalized host.
 
     Returns:
-        Tuple of (normalized_host, reason) where:
-        - If valid: (normalized_host_string, None)
-        - If invalid: (None, error_reason)
+        Lowercase host when the URL is valid.
+
+    Raises:
+        ValueError: If user info, scheme, port, or host is invalid.
     """
     if url.user is not None or url.password is not None:
-        return None, "user_info"
+        msg = "Events URL must not include user information."
+        raise ValueError(msg)
     if url.scheme != "https":
-        return None, "scheme"
+        msg = "Events URL must use https."
+        raise ValueError(msg)
     if url.explicit_port is not None:
-        return None, "custom_port"
+        msg = "Events URL must not include a custom port."
+        raise ValueError(msg)
     if not url.host:
-        return None, "missing_host"
+        msg = (
+            "Events URL host is not supported. "
+            "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
+        )
+        raise ValueError(msg)
+
     normalized_host = url.host.lower()
     if normalized_host not in {host.lower() for host in allowed_hosts}:
-        return None, "host_not_allowed"
-    return normalized_host, None
+        msg = (
+            "Events URL host is not supported. "
+            "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
+        )
+        raise ValueError(msg)
+    return normalized_host
+
+
+def validate_next_url(
+    url: URL,
+    *,
+    allowed_hosts: Collection[str],
+) -> str:
+    """Validate API nextUrl and return normalized host.
+
+    Returns:
+        Lowercase host when the URL is valid.
+
+    Raises:
+        ValueError: If user info, scheme, port, or host is invalid.
+    """
+    if url.user is not None or url.password is not None:
+        msg = "Invalid API response: 'nextUrl' must not contain user information."
+        raise ValueError(msg)
+    if url.scheme != "https":
+        msg = "Invalid nextUrl scheme; only https is allowed."
+        raise ValueError(msg)
+    if url.explicit_port is not None:
+        msg = "Invalid API response: 'nextUrl' must not contain a custom port."
+        raise ValueError(msg)
+    if not url.host:
+        msg = "Invalid API response: 'nextUrl' must include a hostname."
+        raise ValueError(msg)
+
+    normalized_host = url.host.lower()
+    if normalized_host not in {host.lower() for host in allowed_hosts}:
+        msg = "Invalid API response: 'nextUrl' host is not allowed."
+        raise ValueError(msg)
+    return normalized_host
 
 
 def truncate_text(text: str, *, limit: int = TRUNCATE_LENGTH) -> str:

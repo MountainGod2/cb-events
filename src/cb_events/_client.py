@@ -21,7 +21,7 @@ from ._parser import (
     process_response,
 )
 from ._request import perform_request_attempt, request_with_retry
-from ._utils import events_url_validation_message, validate_https_url
+from ._utils import validate_events_url
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -128,15 +128,10 @@ def _parse_events_url(events_url: str) -> tuple[str, str, str]:
         msg = "Events URL must not include query parameters or fragments."
         raise EventsUrlError(msg)
 
-    normalized_host, error_reason = validate_https_url(
-        parsed, allowed_hosts=_SUPPORTED_EVENTS_HOSTS
-    )
-    if error_reason is not None:
-        msg = events_url_validation_message(error_reason)
-        raise EventsUrlError(msg)
-    if normalized_host is None:
-        msg = "Events URL must match https://<host>/events/<username>/<token>/"
-        raise EventsUrlError(msg)
+    try:
+        normalized_host = validate_events_url(parsed, allowed_hosts=_SUPPORTED_EVENTS_HOSTS)
+    except ValueError as exc:
+        raise EventsUrlError(str(exc)) from None
     base_url = _SUPPORTED_EVENTS_HOSTS[normalized_host]
 
     parts = [part for part in parsed.raw_parts if part not in {"", "/"}]

@@ -12,7 +12,7 @@ from cb_events._client import (
     _parse_events_url,
 )
 from cb_events._parser import _parse_events
-from cb_events._utils import validate_https_url
+from cb_events._utils import validate_events_url, validate_next_url
 from tests.helpers import make_events_url
 
 
@@ -108,51 +108,54 @@ def test_reject_malformed_ipv6_does_not_claim_custom_port() -> None:
     assert "must match" in message
 
 
-def test_validate_https_url_returns_normalized_host_or_error_reason() -> None:
-    """validate_https_url should return (normalized_host, None) or (None, error_reason)."""
+def test_validate_url_helpers_return_normalized_host_or_raise() -> None:
+    """URL helpers should return normalized hosts or raise ValueError with guidance."""
     allowed_hosts = {"eventsapi.chaturbate.com", "events.testbed.cb.dev"}
 
     # Valid URL with uppercase host returns normalized lowercase host
     valid_url = URL("https://EVENTSAPI.CHATURBATE.COM/events/user/token/")
-    host, reason = validate_https_url(valid_url, allowed_hosts=allowed_hosts)
-    assert host == "eventsapi.chaturbate.com"
-    assert reason is None
+    assert validate_events_url(valid_url, allowed_hosts=allowed_hosts) == "eventsapi.chaturbate.com"
+    assert validate_next_url(valid_url, allowed_hosts=allowed_hosts) == "eventsapi.chaturbate.com"
 
     # Valid testbed URL
     testbed_url = URL("https://events.testbed.cb.dev/events/user/token/")
-    host, reason = validate_https_url(testbed_url, allowed_hosts=allowed_hosts)
-    assert host == "events.testbed.cb.dev"
-    assert reason is None
+    assert validate_events_url(testbed_url, allowed_hosts=allowed_hosts) == "events.testbed.cb.dev"
+    assert validate_next_url(testbed_url, allowed_hosts=allowed_hosts) == "events.testbed.cb.dev"
 
     # Invalid scheme
     http_url = URL("http://eventsapi.chaturbate.com/events/user/token/")
-    host, reason = validate_https_url(http_url, allowed_hosts=allowed_hosts)
-    assert host is None
-    assert reason == "scheme"
+    with pytest.raises(ValueError, match="must use https"):
+        validate_events_url(http_url, allowed_hosts=allowed_hosts)
+    with pytest.raises(ValueError, match="only https is allowed"):
+        validate_next_url(http_url, allowed_hosts=allowed_hosts)
 
     # Invalid host
     invalid_host_url = URL("https://example.com/events/user/token/")
-    host, reason = validate_https_url(invalid_host_url, allowed_hosts=allowed_hosts)
-    assert host is None
-    assert reason == "host_not_allowed"
+    with pytest.raises(ValueError, match="host is not supported"):
+        validate_events_url(invalid_host_url, allowed_hosts=allowed_hosts)
+    with pytest.raises(ValueError, match="host is not allowed"):
+        validate_next_url(invalid_host_url, allowed_hosts=allowed_hosts)
 
     # Missing host
     missing_host_url = URL("https:///events/user/token/")
-    host, reason = validate_https_url(missing_host_url, allowed_hosts=allowed_hosts)
-    assert host is None
-    assert reason == "missing_host"
+    with pytest.raises(ValueError, match="host is not supported"):
+        validate_events_url(missing_host_url, allowed_hosts=allowed_hosts)
+    with pytest.raises(ValueError, match="must include a hostname"):
+        validate_next_url(missing_host_url, allowed_hosts=allowed_hosts)
 
     # User info
     user_info_url = URL("https://user@eventsapi.chaturbate.com/events/user/token/")
-    host, reason = validate_https_url(user_info_url, allowed_hosts=allowed_hosts)
-    assert host is None
-    assert reason == "user_info"
+    with pytest.raises(ValueError, match="must not include user information"):
+        validate_events_url(user_info_url, allowed_hosts=allowed_hosts)
+    with pytest.raises(ValueError, match="must not contain user information"):
+        validate_next_url(user_info_url, allowed_hosts=allowed_hosts)
 
     # Custom port
     custom_port_url = URL("https://eventsapi.chaturbate.com:8443/events/user/token/")
-    host, reason = validate_https_url(custom_port_url, allowed_hosts=allowed_hosts)
-    assert host is None
-    assert reason == "custom_port"
+    with pytest.raises(ValueError, match="must not include a custom port"):
+        validate_events_url(custom_port_url, allowed_hosts=allowed_hosts)
+    with pytest.raises(ValueError, match="must not contain a custom port"):
+        validate_next_url(custom_port_url, allowed_hosts=allowed_hosts)
 
 
 @pytest.mark.parametrize(

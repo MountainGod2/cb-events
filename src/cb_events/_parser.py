@@ -7,7 +7,6 @@ import logging
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 from typing_extensions import TypeIs
@@ -23,10 +22,9 @@ from ._exceptions import (
 from ._models import Event
 from ._utils import (
     TRUNCATE_LENGTH,
-    next_url_validation_message,
     redact_token,
     truncate_text,
-    validate_https_url,
+    validate_next_url,
 )
 
 if TYPE_CHECKING:
@@ -36,10 +34,7 @@ _logger = logging.getLogger("cb_events.parser")
 
 
 _TIMEOUT_STATUS_MESSAGE = "waited too long"
-
-
-class _RelativeUrlError(ValueError):
-    """Raised when nextUrl has no URL scheme."""
+_MAX_PORT = 65535
 
 
 @dataclass(frozen=True)
@@ -185,26 +180,45 @@ def _resolve_absolute_url(
         Tuple of (absolute URL, parsed URL object).
 
     Raises:
-        _RelativeUrlError: If the URL has no scheme.
+        ValueError: If the URL has no scheme.
     """
     parsed = URL(stripped)
     if not parsed.scheme:
-        raise _RelativeUrlError
+        msg = "relative URL"
+        raise ValueError(msg)
     return str(parsed), parsed
 
 
 def _has_invalid_port(value: str) -> bool:
     """Return whether a URL authority contains an invalid port."""
-    try:
-        parsed = urlsplit(value)
-    except ValueError:
+    if "://" not in value:
         return False
-    authority = parsed.netloc
-    try:
-        _ = parsed.port
-    except ValueError:
-        return "://" in value and "@" not in authority
-    return False
+
+    authority = value.split("://", maxsplit=1)[1]
+    authority = authority.split("/", maxsplit=1)[0].split("?", maxsplit=1)[0]
+    authority = authority.split("#", maxsplit=1)[0]
+    if not authority or "@" in authority:
+        return False
+
+    port: str | None = None
+    if authority.startswith("["):
+        closing_bracket = authority.find("]")
+        if closing_bracket != -1:
+            suffix = authority[closing_bracket + 1 :]
+            if suffix.startswith(":"):
+                port = suffix[1:]
+    elif ":" in authority:
+        host, candidate = authority.rsplit(":", maxsplit=1)
+        if host:
+            port = candidate
+
+    if port is None:
+        return False
+    if not port:
+        return True
+    if not port.isascii() or not port.isdigit():
+        return True
+    return int(port) > _MAX_PORT
 
 
 def _validate_present_next_url(
@@ -236,10 +250,10 @@ def _validate_present_next_url(
 
     try:
         absolute, parsed = _resolve_absolute_url(stripped)
-    except _RelativeUrlError:
-        msg = "Invalid API response: 'nextUrl' must be an absolute URL."
-        raise EventsError(msg, response_text=error_response_text) from None
-    except ValueError:
+    except ValueError as exc:
+        if str(exc) == "relative URL":
+            msg = "Invalid API response: 'nextUrl' must be an absolute URL."
+            raise EventsError(msg, response_text=error_response_text) from None
         if _has_invalid_port(stripped):
             msg = "Invalid API response: 'nextUrl' contains an invalid port."
             raise EventsError(msg, response_text=error_response_text) from None
@@ -248,10 +262,10 @@ def _validate_present_next_url(
         raise EventsError(msg, response_text=error_response_text) from None
 
     allowed_host = (context.parsed_base_url.host or "").lower()
-    _, reason = validate_https_url(parsed, allowed_hosts={allowed_host})
-    if reason is not None:
-        msg = next_url_validation_message(reason)
-        raise EventsError(msg, response_text=error_response_text)
+    try:
+        _ = validate_next_url(parsed, allowed_hosts={allowed_host})
+    except ValueError as exc:
+        raise EventsError(str(exc), response_text=error_response_text) from None
 
     return absolute
 
