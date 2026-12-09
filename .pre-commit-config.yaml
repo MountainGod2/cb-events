@@ -59,7 +59,7 @@ repos:
     hooks:
       - id: pyrefly
         name: pyrefly
-        entry: bash -c 'uv run --frozen pyrefly check src --preset strict && uv run --frozen pyrefly check tests --preset basic'
+        entry: make pyrefly
         language: system
         types_or: [python, toml]
         pass_filenames: false
