@@ -72,28 +72,28 @@ Types: `feat` → minor bump, `fix`/`perf` → patch bump. Breaking changes: add
 Releases are automated by the **Release** GitHub Actions workflow after a push to `main`:
 
 1. The `build` job calculates the next semantic version with
-    `python-semantic-release`, builds source and wheel distributions, and uploads
-    the `dist` artifact. If no release-producing commit is present, the workflow
-    stops normally and creates no release or PyPI publication.
+    `python-semantic-release` (without mutating tags/commits), then builds source
+    and wheel distributions exactly once and uploads the `dist` artifact. If no
+    release-producing commit is present, the workflow stops normally and creates
+    no release or PyPI publication.
 1. The `e2e` job downloads that exact wheel, enables live tests, and runs them
     against the configured Events API URL. Live failures stop the workflow before
     semantic release or PyPI publishing.
 1. The `release` job verifies the branch and upstream commit, then runs
-    `python-semantic-release` to create the version commit and Git tag.
+    `python-semantic-release` to create the version commit and Git tag (without
+    rebuilding distributions).
 1. The `deploy` job downloads the built distributions and publishes them to
-    PyPI using trusted publishing. PyPI publication uses `skip-existing=true`.
+    PyPI using trusted publishing and PyPI attestations, then records matching
+    GitHub build provenance attestations for the same artifacts.
 
 To retry only a failed PyPI upload, run the Release workflow manually with
 `publish_tag` set to an existing release tag. The workflow checks out that tag,
-rebuilds its distributions, and reruns trusted publishing. Rerunning the normal
-push/release workflow is safe: semantic release will not recreate an existing
-version, and PyPI skips distributions that already exist.
+rebuilds its distributions, and reruns trusted publishing.
 
 ### Required GitHub Environments and Secrets
 
 Configure these repository environments before releases:
 
-- `testing` - used by CI test jobs.
 - `e2e` - used by live release tests. It requires the `CB_EVENTS_URL` repository
     or environment secret and may also require repository access controls/approvers.
 - `release` - used to create the GitHub release. It requires
@@ -103,7 +103,8 @@ Configure these repository environments before releases:
     for `cb-events` on PyPI and add deployment protection rules as appropriate.
 
 The release workflow must also grant the GitHub Actions token the repository
-permissions needed for the release App and PyPI attestation/ID-token operations.
+permissions needed for the release App, PyPI trusted publishing ID-token operations,
+and GitHub attestation writes.
 
 ## PR Checklist
 
