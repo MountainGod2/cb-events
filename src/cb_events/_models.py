@@ -29,8 +29,8 @@ from ._immutable import ImmutableMapping, freeze_event_data, thaw_event_data
 
 _ImmutableMapping = ImmutableMapping
 
-_logger = logging.getLogger(__name__)
-"""Logger for the cb_events.models module."""
+_logger = logging.getLogger("cb_events.models")
+"""Logger for event-model validation warnings."""
 
 _T = TypeVar("_T")
 

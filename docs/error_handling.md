@@ -57,7 +57,7 @@ for short fixed-delay retry sequences.
 
 If needed, tune retry settings with `ClientConfig(retry_attempts=..., retry_backoff=...)`.
 
-The local retry loop emits its descriptive retry warning on `cb_events._request`.
+The local retry loop emits its descriptive retry warning on `cb_events.request`.
 
 ## Long-poll Timeout Responses
 

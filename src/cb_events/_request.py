@@ -13,8 +13,9 @@ from typing import TYPE_CHECKING, Final, NoReturn, TypeGuard
 from aiohttp.client_exceptions import ClientError
 
 from ._exceptions import EventsError, build_http_error
+from ._utils import redact_token
 
-_logger = logging.getLogger(__name__)
+_logger = logging.getLogger("cb_events.request")
 _retry_sleep = asyncio.sleep
 
 if TYPE_CHECKING:
@@ -111,12 +112,14 @@ def _raise_request_failure(
     *,
     attempts_made: int,
     original_exception: Exception,
+    token: str | None,
 ) -> NoReturn:
     """Raise a final error after retries are exhausted.
 
     Args:
         attempts_made: Number of request attempts that were made.
         original_exception: Last exception raised in the retry loop.
+        token: Optional API token used to redact error response text.
 
     Raises:
         EventsError: For network-level failures (ClientError, OSError, etc.).
@@ -131,7 +134,10 @@ def _raise_request_failure(
         raise build_http_error(
             msg,
             status_code=original_exception.status_code,
-            response_text=original_exception.response_text,
+            response_text=redact_token(
+                original_exception.response_text,
+                token=token or "",
+            ),
         ) from None
 
     raise EventsError(msg) from original_exception
@@ -187,6 +193,7 @@ async def request_with_retry(
     config: ClientConfig,
     perform_attempt: Callable[[str], Awaitable[tuple[int, str]]],
     username: str | None = None,
+    token: str | None = None,
 ) -> tuple[int, str]:
     """Run one request under retry/backoff policy.
 
@@ -195,6 +202,7 @@ async def request_with_retry(
         config: Client retry/backoff configuration.
         perform_attempt: Callback performing a single request attempt.
         username: Account username attached to retry log records.
+        token: Optional API token used to redact response text on raised errors.
 
     Returns:
         Tuple of (HTTP status code, response text).
@@ -226,6 +234,7 @@ async def request_with_retry(
                 _raise_request_failure(
                     attempts_made=attempts_made,
                     original_exception=exc,
+                    token=token,
                 )
 
             if is_auth_retry:

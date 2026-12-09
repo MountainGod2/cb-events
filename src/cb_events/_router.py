@@ -17,8 +17,8 @@ from ._models import Event
 if TYPE_CHECKING:
     from ._models import EventType
 
-_logger = logging.getLogger(__name__)
-"""Logger for the cb_events.router module."""
+_logger = logging.getLogger("cb_events.router")
+"""Logger for event-dispatch diagnostics."""
 
 HandlerFunc: TypeAlias = Callable[[Event], Awaitable[None]]
 """Async handler signature accepted by Router decorators."""

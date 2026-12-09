@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from ._models import Event
 
 
-_logger = logging.getLogger(__name__)
+_logger = logging.getLogger("cb_events.client")
 """Module logger."""
 
 BASE_URL: Final[str] = "https://eventsapi.chaturbate.com/events"
@@ -210,7 +210,7 @@ class EventClient:
         self._owns_session: bool = session is None
         self._parser_context: ParserContext = ParserContext(
             username=self.username,
-            base_url=self.base_url,
+            token=self._token,
             parsed_base_url=URL(self.base_url),
         )
         self._state: _ClientState = _ClientState.NEW
@@ -333,6 +333,7 @@ class EventClient:
             config=self._config,
             perform_attempt=self._send_request,
             username=self._username,
+            token=self._token,
         )
 
     async def poll(self) -> list[Event]:
