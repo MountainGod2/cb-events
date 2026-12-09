@@ -56,7 +56,8 @@ Built-in retries are enabled by default.
 `401`/`403` retries can be enabled with `ClientConfig(auth_retry_attempts=...)`
 for short fixed-delay retry sequences.
 
-If needed, tune retry settings with `ClientConfig(retry_attempts=..., retry_backoff=...)`.
+If needed, tune retry settings with
+`ClientConfig(retry_attempts=..., retry_backoff=..., retry_jitter=...)`.
 
 The local retry loop emits its descriptive retry warning on `cb_events.request`.
 

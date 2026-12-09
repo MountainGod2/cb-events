@@ -93,7 +93,6 @@ def test_extract_next_url_timeout_payload_not_mapping() -> None:
             "[]",
             context=_parser_context(),
             error_response_text="[]",
-            log_next_url=lambda _next_url: None,
         )
         is None
     )
@@ -110,7 +109,6 @@ def test_extract_next_url_timeout_status_not_string() -> None:
             payload,
             context=_parser_context(),
             error_response_text=payload,
-            log_next_url=lambda _next_url: None,
         )
         == "https://events.testbed.cb.dev/events/next"
     )
@@ -127,7 +125,6 @@ def test_extract_next_url_timeout_status_without_timeout_text() -> None:
             payload,
             context=_parser_context(),
             error_response_text=payload,
-            log_next_url=lambda _next_url: None,
         )
         == "https://events.testbed.cb.dev/events/next"
     )
@@ -144,7 +141,6 @@ def test_extract_next_url_timeout_status_text_is_advisory() -> None:
             payload,
             context=_parser_context(),
             error_response_text=payload,
-            log_next_url=lambda _next_url: None,
         )
         == "https://events.testbed.cb.dev/events/next"
     )
@@ -158,7 +154,6 @@ def test_extract_next_url_timeout_missing_next_url() -> None:
             payload,
             context=_parser_context(),
             error_response_text=payload,
-            log_next_url=lambda _next_url: None,
         )
         is None
     )
@@ -176,7 +171,6 @@ def test_extract_next_url_timeout_when_validator_returns_none() -> None:
             payload,
             context=_parser_context(),
             error_response_text=payload,
-            log_next_url=lambda _next_url: None,
         )
 
 

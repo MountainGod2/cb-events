@@ -28,7 +28,7 @@ from ._utils import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
 _logger = logging.getLogger("cb_events.parser")
 
@@ -291,7 +291,6 @@ def _extract_next_url_from_timeout(
     *,
     context: ParserContext,
     error_response_text: str,
-    log_next_url: Callable[[str], None] | None,
 ) -> str | None:
     """Extract nextUrl from long-poll timeout responses.
 
@@ -303,7 +302,6 @@ def _extract_next_url_from_timeout(
         text: Raw response body.
         context: Parsing context used for nextUrl validation.
         error_response_text: Redacted response body attached to raised errors.
-        log_next_url: Optional callback used to log a masked nextUrl.
 
     Returns:
         Normalized nextUrl when present on a continuation response; otherwise None.
@@ -331,8 +329,6 @@ def _extract_next_url_from_timeout(
             context.username,
         )
 
-    if log_next_url is not None:
-        log_next_url(validated)
     return validated
 
 
@@ -396,7 +392,6 @@ def process_response(
     *,
     context: ParserContext,
     strict_validation: bool,
-    log_next_url: Callable[[str], None] | None,
 ) -> tuple[list[Event], str | None]:
     """Process an HTTP response and return parsed events and nextUrl.
 
@@ -405,7 +400,6 @@ def process_response(
         text: Raw response body.
         context: Parsing context.
         strict_validation: Whether invalid events should raise validation errors.
-        log_next_url: Optional callback used to log a masked nextUrl.
 
     Returns:
         Tuple of (events, nextUrl).
@@ -430,7 +424,6 @@ def process_response(
             text,
             context=context,
             error_response_text=error_response_text,
-            log_next_url=log_next_url,
         )
     ):
         return [], next_url

@@ -16,6 +16,7 @@ def test_default_configuration() -> None:
     assert config.retry_backoff == pytest.approx(1.0)
     assert config.retry_factor == pytest.approx(2.0)
     assert config.retry_max_delay == pytest.approx(300.0)
+    assert config.retry_jitter == pytest.approx(0.0)
 
 
 def test_custom_configuration() -> None:
@@ -26,6 +27,7 @@ def test_custom_configuration() -> None:
         retry_backoff=2.0,
         retry_factor=3.0,
         retry_max_delay=120.0,
+        retry_jitter=0.25,
     )
 
     assert config.timeout == 60
@@ -33,6 +35,7 @@ def test_custom_configuration() -> None:
     assert config.retry_backoff == pytest.approx(2.0)
     assert config.retry_factor == pytest.approx(3.0)
     assert config.retry_max_delay == pytest.approx(120.0)
+    assert config.retry_jitter == pytest.approx(0.25)
 
 
 @pytest.mark.parametrize(
@@ -42,12 +45,16 @@ def test_custom_configuration() -> None:
         {"timeout": -1},
         {"retry_attempts": 0},
         {"retry_attempts": -5},
+        {"retry_jitter": -0.1},
+        {"retry_jitter": 1.1},
     ],
     ids=[
         "timeout_zero",
         "timeout_negative",
         "retry_attempts_zero",
         "retry_attempts_negative",
+        "retry_jitter_negative",
+        "retry_jitter_too_large",
     ],
 )
 def test_reject_non_positive_values(invalid_kwargs: dict[str, int]) -> None:

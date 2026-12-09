@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from math import isnan
+from secrets import randbelow
 from typing import TYPE_CHECKING, Final, NoReturn
 
 from aiohttp.client_exceptions import ClientError
@@ -178,6 +179,14 @@ def _backoff_delay(config: ClientConfig, attempt: int) -> float:
     return min(config.retry_max_delay, max(0.0, delay))
 
 
+def _apply_jitter(delay: float, jitter: float) -> float:
+    """Apply optional downward jitter to a non-negative delay."""
+    if delay <= 0 or jitter <= 0:
+        return delay
+    random_fraction = randbelow(1_000_000) / 1_000_000
+    return max(0.0, delay * (1.0 - (jitter * random_fraction)))
+
+
 async def request_with_retry(
     *,
     config: ClientConfig,
@@ -216,7 +225,7 @@ async def request_with_retry(
                 username=username,
             )
             if delay > 0:
-                await sleep(delay)
+                await sleep(_apply_jitter(delay, config.retry_jitter))
             continue
 
         status_code = attempt.status_code
@@ -254,7 +263,7 @@ async def request_with_retry(
                 extra={"username": username},
             )
             if delay > 0:
-                await sleep(delay)
+                await sleep(_apply_jitter(delay, config.retry_jitter))
             continue
 
         return status_code, response_text

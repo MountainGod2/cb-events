@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from enum import Enum, auto
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Final
 from urllib.parse import quote, unquote
 
@@ -384,19 +385,21 @@ class EventClient:
                 if self._inflight_poll_task is request_task:
                     self._inflight_poll_task = None
 
-            def log_next_url(next_url: str) -> None:
-                _logger.debug(
-                    "Received nextUrl from timeout response: %s",
-                    _mask_url(next_url, self._token),
-                )
-
             events, next_url = process_response(
                 status=status,
                 text=text,
                 context=self._parser_context,
                 strict_validation=self._config.strict_validation,
-                log_next_url=log_next_url if _logger.isEnabledFor(logging.DEBUG) else None,
             )
+            if (
+                status == HTTPStatus.BAD_REQUEST
+                and next_url is not None
+                and _logger.isEnabledFor(logging.DEBUG)
+            ):
+                _logger.debug(
+                    "Received nextUrl from timeout response: %s",
+                    _mask_url(next_url, self._token),
+                )
 
             if self._state is _ClientState.OPEN:
                 self._next_url = next_url

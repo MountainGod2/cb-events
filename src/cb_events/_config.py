@@ -42,6 +42,13 @@ class ClientConfig(BaseModel):
     retry_max_delay: float = Field(default=300.0, ge=0)
     """Maximum delay between retries in seconds."""
 
+    retry_jitter: float = Field(default=0.0, ge=0.0, le=1.0)
+    """Randomized reduction factor for retry backoff delays.
+
+    ``0.0`` disables jitter (deterministic delays). ``1.0`` allows full
+    jitter where each delay is uniformly reduced down to zero.
+    """
+
     auth_retry_attempts: int = Field(default=1, ge=1)
     """Total auth-status attempts before returning the final 401/403."""
 
