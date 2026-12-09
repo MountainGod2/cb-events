@@ -7,7 +7,7 @@ import logging
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from http import HTTPStatus
-from math import isfinite
+from math import isnan
 from typing import TYPE_CHECKING, Final, NoReturn, TypeGuard
 
 from aiohttp.client_exceptions import ClientError
@@ -16,7 +16,6 @@ from ._exceptions import EventsError, build_http_error
 from ._utils import redact_token
 
 _logger = logging.getLogger("cb_events.request")
-_retry_sleep = asyncio.sleep
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -159,7 +158,9 @@ def _retry_after_delay(value: str | None, *, now: datetime | None = None) -> flo
             retry_at = retry_at.replace(tzinfo=UTC)
         delay = (retry_at - (now or datetime.now(UTC))).total_seconds()
 
-    return max(0.0, delay) if isfinite(delay) else None
+    if isnan(delay):
+        return None
+    return max(0.0, delay)
 
 
 def _backoff_delay(config: ClientConfig, attempt: int) -> float:
@@ -167,17 +168,15 @@ def _backoff_delay(config: ClientConfig, attempt: int) -> float:
     if config.retry_backoff <= 0 or config.retry_max_delay <= 0:
         return 0.0
 
-    if attempt <= 1:
-        return min(config.retry_max_delay, config.retry_backoff)
-
     try:
-        delay = config.retry_backoff * (config.retry_factor ** (attempt - 1))
+        exponent = max(attempt - 1, 0)
+        delay = config.retry_backoff * (config.retry_factor**exponent)
     except OverflowError:
         return config.retry_max_delay
 
-    if not isfinite(delay):
+    if isnan(delay):
         return config.retry_max_delay
-    return min(config.retry_max_delay, delay)
+    return min(config.retry_max_delay, max(0.0, delay))
 
 
 def _is_auth_retry(exc: Exception, config: ClientConfig) -> TypeGuard[_RetryableStatusError]:
@@ -189,20 +188,20 @@ def _is_auth_retry(exc: Exception, config: ClientConfig) -> TypeGuard[_Retryable
 
 async def request_with_retry(
     *,
-    url: str,
     config: ClientConfig,
-    perform_attempt: Callable[[str], Awaitable[tuple[int, str]]],
+    perform_attempt: Callable[[], Awaitable[tuple[int, str]]],
     username: str | None = None,
     token: str | None = None,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> tuple[int, str]:
     """Run one request under retry/backoff policy.
 
     Args:
-        url: Fully qualified endpoint URL.
         config: Client retry/backoff configuration.
         perform_attempt: Callback performing a single request attempt.
         username: Account username attached to retry log records.
         token: Optional API token used to redact response text on raised errors.
+        sleep: Awaitable delay function used between retry attempts.
 
     Returns:
         Tuple of (HTTP status code, response text).
@@ -216,7 +215,7 @@ async def request_with_retry(
     while True:
         try:
             attempts_made += 1
-            return await perform_attempt(url)
+            return await perform_attempt()
         except retriable_exc_types as exc:
             is_auth_retry = _is_auth_retry(exc, config)
             if is_auth_retry:
@@ -265,4 +264,4 @@ async def request_with_retry(
                     extra={"username": username},
                 )
             if delay > 0:
-                await _retry_sleep(delay)
+                await sleep(delay)

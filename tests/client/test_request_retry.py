@@ -146,7 +146,6 @@ def test_config_accepts_supported_auth_retry_status_codes() -> None:
 
 
 async def test_rate_limit_retry_after_controls_delay(
-    monkeypatch: pytest.MonkeyPatch,
     event_client_factory: EventClientFactory,
     aioresponses_mock: aioresponses,
     testbed_url_pattern: re.Pattern[str],
@@ -163,10 +162,10 @@ async def test_rate_limit_retry_after_controls_delay(
         sleeps.append(delay)
         await asyncio.sleep(0)
 
-    monkeypatch.setattr(request_module, "_retry_sleep", _record_sleep)
     async with event_client_factory(
         config=ClientConfig(retry_attempts=2, retry_backoff=5.0)
     ) as client:
+        client._sleep = _record_sleep
         assert len(await client.poll()) == 1
 
     assert sleeps == [5.0]
@@ -255,7 +254,6 @@ def test_retry_after_delay_returns_zero_for_past_http_date() -> None:
     ],
 )
 async def test_retry_after_is_supported_for_other_retryable_statuses(
-    monkeypatch: pytest.MonkeyPatch,
     event_client_factory: EventClientFactory,
     aioresponses_mock: aioresponses,
     testbed_url_pattern: re.Pattern[str],
@@ -278,10 +276,10 @@ async def test_retry_after_is_supported_for_other_retryable_statuses(
         await asyncio.sleep(0)
         sleeps.append(delay)
 
-    monkeypatch.setattr(request_module, "_retry_sleep", _record_sleep)
     async with event_client_factory(
         config=ClientConfig(retry_attempts=2, retry_backoff=1.0)
     ) as client:
+        client._sleep = _record_sleep
         assert len(await client.poll()) == 1
 
     assert sleeps
