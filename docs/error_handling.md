@@ -6,6 +6,7 @@
 EventsError (base)
 ├── AuthError (401/403)
 ├── EventsUrlError (invalid constructor URL)
+├── PollingStoppedError (poll called after or during shutdown)
 ├── StrictValidationError (strict event validation failure)
 └── HttpStatusError
     ├── ClientRequestError (4xx)
@@ -81,6 +82,10 @@ Unknown but otherwise valid upstream event methods are accepted in both modes as
 Use strict mode when you prefer fail-fast behavior and already handle that
 exception type.
 
+When `StrictValidationError` is raised, the client's cursor (`nextUrl`) is not
+advanced for that poll cycle. If you catch the exception and call `poll()` again
+without closing or replacing the client, the same upstream batch may be requested.
+
 ## Handler Exceptions
 
 Handler exceptions are logged and dispatch continues to the next handler.
@@ -146,3 +151,7 @@ asyncio.run(main())
 
     If the client runs in a worker thread, do not register OS signals there.
     Trigger shutdown by cancelling the task that owns the client.
+
+You can also trigger a graceful stop from a different task by calling
+`await client.close()`. In-flight polling ends with `PollingStoppedError`,
+and `async for` exits cleanly.

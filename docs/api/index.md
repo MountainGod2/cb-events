@@ -40,6 +40,8 @@ This section is generated directly from package docstrings.
 
 ::: cb_events.EventsUrlError
 
+::: cb_events.PollingStoppedError
+
 ::: cb_events.ClientRequestError
 
 ::: cb_events.HttpStatusError

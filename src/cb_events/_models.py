@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from enum import StrEnum
 from typing import ClassVar, TypeVar, cast
 
@@ -26,8 +25,6 @@ from pydantic.alias_generators import to_camel
 from typing_extensions import override
 
 from ._immutable import ImmutableMapping, freeze_event_data, thaw_event_data
-
-_ImmutableMapping = ImmutableMapping
 
 _logger = logging.getLogger("cb_events.models")
 """Logger for event-model validation warnings."""
@@ -212,16 +209,6 @@ class RoomSubject(BaseEventModel):
     """The room subject or title."""
 
 
-@dataclass(frozen=True)
-class _PayloadSpec:
-    """One nested event payload accessor and its validation rule."""
-
-    private_name: str
-    key: str
-    loader: Callable[[object], object]
-    allowed_types: tuple[EventType, ...] | None = None
-
-
 class Event(BaseEventModel):
     """Top-level event container.
 
@@ -258,7 +245,7 @@ class Event(BaseEventModel):
     def _freeze_data(cls, value: Mapping[str, object]) -> Mapping[str, object]:
         """Freeze mappings and convert payload arrays to tuples."""
         frozen = freeze_event_data(value)
-        if not isinstance(frozen, _ImmutableMapping):
+        if not isinstance(frozen, ImmutableMapping):
             msg = "Event payload must be a mapping."
             raise TypeError(msg)
         return frozen
@@ -294,30 +281,46 @@ class Event(BaseEventModel):
         return preserved
 
     @field_serializer("data")
-    @classmethod
+    @staticmethod
     def _serialize_data(
-        cls,
         value: Mapping[str, object],
     ) -> dict[str, object]:
         """Serialize the immutable payload as ordinary JSON containers."""
-        del cls
         return cast("dict[str, object]", thaw_event_data(value))
 
     @override
     def model_post_init(self, context: object, /) -> None:
-        """Cache the validated sub-models using one payload registry."""
+        """Cache validated nested payloads for typed convenience properties."""
         strict_context = (
             cast("Mapping[str, object]", context) if isinstance(context, Mapping) else None
         )
         strict = strict_context is not None and strict_context.get("strict_validation") is True
-        for spec in _PAYLOAD_SPECS:
-            result = self._extract(
-                spec.key,
-                spec.loader,
-                allowed_types=spec.allowed_types,
-                strict=strict,
-            )
-            setattr(self, spec.private_name, result)
+        self._user = self._extract("user", User.model_validate, strict=strict)
+        self._message = self._extract(
+            "message",
+            Message.model_validate,
+            allowed_types=(EventType.CHAT_MESSAGE, EventType.PRIVATE_MESSAGE),
+            strict=strict,
+        )
+        self._tip = self._extract(
+            "tip",
+            Tip.model_validate,
+            allowed_types=(EventType.TIP,),
+            strict=strict,
+        )
+        self._media = self._extract(
+            "media",
+            Media.model_validate,
+            allowed_types=(EventType.MEDIA_PURCHASE,),
+            strict=strict,
+        )
+        self._room_subject = self._extract(
+            "subject",
+            _load_room_subject,
+            allowed_types=(EventType.ROOM_SUBJECT_CHANGE,),
+            strict=strict,
+        )
+        self._broadcaster = self._extract("broadcaster", _load_non_empty_string, strict=strict)
 
     @property
     def user(self) -> User | None:
@@ -409,23 +412,3 @@ def _load_non_empty_string(value: object) -> str | None:
     if isinstance(value, str) and value:
         return value
     return None
-
-
-_PAYLOAD_SPECS = (
-    _PayloadSpec("_user", "user", User.model_validate),
-    _PayloadSpec(
-        "_message",
-        "message",
-        Message.model_validate,
-        (EventType.CHAT_MESSAGE, EventType.PRIVATE_MESSAGE),
-    ),
-    _PayloadSpec("_tip", "tip", Tip.model_validate, (EventType.TIP,)),
-    _PayloadSpec("_media", "media", Media.model_validate, (EventType.MEDIA_PURCHASE,)),
-    _PayloadSpec(
-        "_room_subject",
-        "subject",
-        _load_room_subject,
-        (EventType.ROOM_SUBJECT_CHANGE,),
-    ),
-    _PayloadSpec("_broadcaster", "broadcaster", _load_non_empty_string),
-)
