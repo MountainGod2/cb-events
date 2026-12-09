@@ -168,41 +168,11 @@ jobs:
           python-version: ${{ needs.python-policy.outputs.lint-python }}
           cache-suffix: package-smoke-${{ needs.python-policy.outputs.lint-python }}-${{ hashFiles('uv.lock') }}
 
-      - name: Build distributions
-        run: uv build
-
       - name: Sync build dependencies
         run: uv sync --group=build --no-default-groups --frozen
 
-      - name: Validate distribution metadata
-        run: uv run --no-sync --group=build twine check dist/*
-
-      - name: Smoke test built wheel
-        run: |
-          uv venv .venv-wheel-smoke
-          uv pip install --python .venv-wheel-smoke/bin/python dist/*.whl
-          .venv-wheel-smoke/bin/python - <<'PY'
-          from cb_events import Event, EventType
-
-          event = Event.model_validate({
-              "method": "tip",
-              "id": "smoke",
-              "object": {"tip": {"tokens": 1}},
-          })
-          assert event.type is EventType.TIP
-          assert event.tip is not None
-          assert event.tip.tokens == 1
-          PY
-
-      - name: Smoke test source distribution
-        run: |
-          uv venv .venv-sdist-smoke
-          uv pip install --python .venv-sdist-smoke/bin/python dist/*.tar.gz
-          .venv-sdist-smoke/bin/python - <<'PY'
-          from cb_events import EventType
-
-          assert EventType.TIP.value == "tip"
-          PY
+      - name: Run package build smoke
+        run: make build-smoke
 
       - name: Run example against current source
         run: uv run --with . examples/event_handling.py --help
