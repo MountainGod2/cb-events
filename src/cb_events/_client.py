@@ -20,7 +20,7 @@ from ._parser import (
     ParserContext,
     process_response,
 )
-from ._request import perform_request_attempt, request_with_retry
+from ._request import RequestAttemptResult, request_with_retry
 from ._utils import validate_events_url
 
 if TYPE_CHECKING:
@@ -314,19 +314,24 @@ class EventClient:
         )
         return str(poll_url.with_query(timeout=self._config.timeout))
 
-    async def _send_request(self, url: str) -> tuple[int, str]:
+    async def _fetch(self, url: str) -> RequestAttemptResult:
         """Perform one HTTP request attempt."""
         # Session may be set to None by close() between retry attempts.
         if self._session is None:
             msg = "Client session unexpectedly unavailable"
             raise EventsError(msg)
 
-        return await perform_request_attempt(
-            session=self._session,
-            rate_limiter=self._rate_limiter,
-            url=url,
-            retry_auth_status_codes=self._config.auth_retry_status_codes,
-        )
+        await self._rate_limiter.acquire()
+        async with self._session.get(
+            url,
+            allow_redirects=False,
+            raise_for_status=False,
+        ) as response:
+            return RequestAttemptResult(
+                status_code=response.status,
+                response_text=await response.text(),
+                retry_after=response.headers.get("Retry-After"),
+            )
 
     async def _request(self, url: str) -> tuple[int, str]:
         """Run one request with retry/backoff policy."""
@@ -335,7 +340,7 @@ class EventClient:
 
         return await request_with_retry(
             config=self._config,
-            perform_attempt=lambda: self._send_request(url),
+            perform_attempt=lambda: self._fetch(url),
             username=self._username,
             token=self._token,
             sleep=self._sleep,
