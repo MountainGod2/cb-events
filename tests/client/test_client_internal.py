@@ -77,7 +77,7 @@ async def test_poll_debug_logs_masked_url(
         payload={"events": [], "nextUrl": None},
     )
 
-    caplog.set_level("DEBUG", logger="cb_events._client")
+    caplog.set_level("DEBUG", logger="cb_events.client")
     async with client:
         events = await client.poll()
 
@@ -194,7 +194,7 @@ async def test_close_logs_session_close_error(
         raise OSError(msg)
 
     monkeypatch.setattr(ClientSession, "close", _close_with_error)
-    caplog.set_level(logging.WARNING, logger="cb_events._client")
+    caplog.set_level(logging.WARNING, logger="cb_events.client")
     client = EventClient(make_events_url("user", "token"))
     async with client:
         session = client.session

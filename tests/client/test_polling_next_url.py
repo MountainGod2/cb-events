@@ -38,14 +38,22 @@ async def test_disallowed_next_url_host_raises(
     testbed_url_pattern: re.Pattern[str],
 ) -> None:
     """Timeout responses with off-host nextUrl should raise an error."""
-    timeout_response = make_timeout_payload("https://evil.example.com/events/next_batch_token")
+    token = "secret_token_123"
+    timeout_response = make_timeout_payload(
+        f"https://evil.example.com/events/test_user/{token}/next_batch_token"
+    )
     aioresponses_mock.get(testbed_url_pattern, status=400, payload=timeout_response)
 
-    async with event_client_factory() as client:
+    async with event_client_factory(token_override=token) as client:
         with pytest.raises(
             EventsError, match=r"Invalid API response: 'nextUrl' host is not allowed."
-        ):
+        ) as exc_info:
             await client.poll()
+
+    response_text = exc_info.value.response_text
+    assert response_text is not None
+    assert token not in response_text
+    assert "***" in response_text
 
 
 async def test_relative_next_url_is_rejected(

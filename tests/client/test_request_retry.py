@@ -83,7 +83,7 @@ async def test_retries_on_retry_status_codes_then_succeeds(
     aioresponses_mock.get(testbed_url_pattern, payload=success_response)
 
     config = ClientConfig(retry_attempts=2, retry_backoff=0.0)
-    caplog.set_level("WARNING", logger="cb_events._request")
+    caplog.set_level("WARNING", logger="cb_events.request")
     async with event_client_factory(config=config) as client:
         events = await client.poll()
 
@@ -92,7 +92,7 @@ async def test_retries_on_retry_status_codes_then_succeeds(
     retry_records = [
         record
         for record in caplog.records
-        if record.name == "cb_events._request"
+        if record.name == "cb_events.request"
         and record.getMessage().startswith("Retrying events request for user")
     ]
     assert len(retry_records) == 1
@@ -114,7 +114,7 @@ async def test_auth_retry_warning_includes_username(
     aioresponses_mock.get(testbed_url_pattern, payload=success_response)
 
     config = ClientConfig(auth_retry_attempts=2, auth_retry_status_codes=frozenset({401}))
-    caplog.set_level("WARNING", logger="cb_events._request")
+    caplog.set_level("WARNING", logger="cb_events.request")
 
     async with event_client_factory(config=config) as client:
         events = await client.poll()
@@ -123,7 +123,7 @@ async def test_auth_retry_warning_includes_username(
     auth_retry_records = [
         record
         for record in caplog.records
-        if record.name == "cb_events._request"
+        if record.name == "cb_events.request"
         and record.getMessage().startswith("Auth check attempt")
     ]
     assert len(auth_retry_records) == 1
@@ -193,6 +193,29 @@ async def test_auth_and_network_retries_use_independent_budgets(
     )
     async with event_client_factory(config=config) as client:
         assert len(await client.poll()) == 1
+
+
+async def test_retry_exhaustion_redacts_token_in_response_text(
+    event_client_factory: EventClientFactory,
+    aioresponses_mock: aioresponses,
+    testbed_url_pattern: re.Pattern[str],
+) -> None:
+    """Retry exhaustion errors should mask token values from response bodies."""
+    token = "secret_token_123"
+    body = f'{{"error":"bad gateway","nextUrl":"https://events.testbed.cb.dev/events/test_user/{token}/"}}'
+    aioresponses_mock.get(testbed_url_pattern, status=502, body=body)
+
+    async with event_client_factory(
+        token_override=token,
+        config=ClientConfig(retry_attempts=1),
+    ) as client:
+        with pytest.raises(EventsError) as exc_info:
+            await client.poll()
+
+    response_text = exc_info.value.response_text
+    assert response_text is not None
+    assert token not in response_text
+    assert "***" in response_text
 
 
 def test_backoff_delay_is_capped_without_overflow() -> None:
@@ -265,8 +288,8 @@ async def test_retry_after_is_supported_for_other_retryable_statuses(
 
 
 def test_internal_logger_names_are_stable() -> None:
-    """Private implementation logger names are part of diagnostic configuration."""
-    assert client_module._logger.name == "cb_events._client"
-    assert models_module._logger.name == "cb_events._models"
-    assert parser_module._logger.name == "cb_events._parser"
-    assert request_module._logger.name == "cb_events._request"
+    """Public logger names should remain stable across internal refactors."""
+    assert client_module._logger.name == "cb_events.client"
+    assert models_module._logger.name == "cb_events.models"
+    assert parser_module._logger.name == "cb_events.parser"
+    assert request_module._logger.name == "cb_events.request"

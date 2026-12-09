@@ -142,7 +142,7 @@ client3 = EventClient(url3, rate_limiter=limiter)
 ## Logging
 
 Set the logger to `DEBUG` for verbose polling URLs and event dispatch details.
-Retry warnings are emitted on `cb_events._request`.
+Retry warnings are emitted on `cb_events.request`.
 
 ```python
 import logging
@@ -153,8 +153,8 @@ logging.getLogger("cb_events").setLevel(logging.DEBUG)
 **Example DEBUG output**:
 
 ```text
-DEBUG:cb_events._client:Polling https://eventsapi.chaturbate.com/events/user/************************/?timeout=10
-DEBUG:cb_events._parser:Received 1 events for user
-DEBUG:cb_events._router:Dispatching chatMessage event 1775683684418-0 to 2 handlers
-WARNING:cb_events._request:Retrying events request for user username after attempt 1/2 (HTTP 502).
+DEBUG:cb_events.client:Polling https://eventsapi.chaturbate.com/events/user/************************/?timeout=10
+DEBUG:cb_events.parser:Received 1 events for user
+DEBUG:cb_events.router:Dispatching chatMessage event 1775683684418-0 to 2 handlers
+WARNING:cb_events.request:Retrying events request for user username after attempt 1/2 (HTTP 502).
 ```

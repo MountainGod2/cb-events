@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, Literal, TypeAlias
+from urllib.parse import quote
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -96,3 +97,16 @@ def truncate_text(text: str, *, limit: int = TRUNCATE_LENGTH) -> str:
     if limit <= _ELLIPSIS_LENGTH:
         return "." * limit
     return f"{text[: limit - _ELLIPSIS_LENGTH]}..."
+
+
+def redact_token(value: str, *, token: str) -> str:
+    """Redact raw and URL-encoded token appearances in text."""
+    if not token:
+        return value
+
+    redacted = value.replace(token, "***")
+    encoded_token = quote(token, safe="")
+    if encoded_token != token:
+        redacted = redacted.replace(encoded_token, "***")
+        redacted = redacted.replace(encoded_token.lower(), "***")
+    return redacted
