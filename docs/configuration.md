@@ -12,6 +12,7 @@ config = ClientConfig(
     retry_backoff=1.0,  # Initial backoff (seconds)
     retry_factor=2.0,  # Backoff multiplier
     retry_max_delay=300.0,  # Max retry delay (seconds)
+    retry_jitter=0.0,  # 0 disables jitter; 1 allows full jitter
     auth_retry_attempts=1,  # 401/403 attempts (1 means disabled)
     auth_retry_delay=0.0,  # Fixed delay between auth retries
     auth_retry_status_codes={401, 403},  # Auth statuses eligible for retry
@@ -58,6 +59,7 @@ config = ClientConfig(
     retry_backoff=2.0,  # Start with 2s delay
     retry_factor=1.5,  # Increase by 1.5x each retry
     retry_max_delay=60.0,  # Cap delays at 60s
+    retry_jitter=0.25,  # Randomly reduce each retry delay by up to 25%
 )
 ```
 
@@ -67,7 +69,8 @@ Retries are attempted on `429`, `500`, `502`, `503`, `504`, and Cloudflare
 The local retry loop with default settings totals 511 seconds
 (about 8.5 minutes) of backoff delay, excluding request time. The retry loop
 has no overall deadline and request durations add to elapsed time. Delays are
-deterministic and are not randomized with jitter.
+deterministic by default (`retry_jitter=0.0`). Set `retry_jitter` above zero
+to spread retries across clients and reduce synchronized retry spikes.
 
 When a retryable HTTP response includes `Retry-After`, that hint is
 respected as a delay, capped by `retry_max_delay`. HTTP seconds and HTTP-date
