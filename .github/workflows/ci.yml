@@ -38,10 +38,7 @@ jobs:
         id: policy
         run: |
           python3 scripts/python_versions.py --validate
-          echo "matrix=$(python3 scripts/python_versions.py --github-matrix)" >> "$GITHUB_OUTPUT"
-          echo "lint-python=$(python3 scripts/python_versions.py --lint-python)" >> "$GITHUB_OUTPUT"
-          echo "lowest-direct-python=$(python3 scripts/python_versions.py --lowest-direct-python)" >> "$GITHUB_OUTPUT"
-          echo "cross-platform-python=$(python3 scripts/python_versions.py --cross-platform-python)" >> "$GITHUB_OUTPUT"
+          python3 scripts/python_versions.py --github-outputs >> "$GITHUB_OUTPUT"
 
   lint:
     name: Lint

@@ -5,7 +5,7 @@ description = "Async Python client for the Chaturbate Events API: long-polling, 
 authors = [{ name = "MountainGod2", email = "admin@reid.ca" }]
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.11.5"
+requires-python = ">=3.11"
 dependencies = [
     "aiohttp>=3.9.0",
     "aiolimiter>=1.0.0",
@@ -37,6 +37,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Framework :: AsyncIO",
     "Framework :: Pydantic",
     "Framework :: Pydantic :: 2",
@@ -88,7 +89,7 @@ fork-strategy = "requires-python"
 
 [tool.cb-events]
 lint-python-version = "3.13"
-lowest-direct-python-version = "3.11.5"
+lowest-direct-python-version = "3.11"
 cross-platform-python-version = "3.12"
 
 [tool.hatch.build.targets.wheel]
@@ -215,7 +216,7 @@ minversion = "9.0"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-timeout = 60
+timeout = "60"
 timeout_method = "thread"
 addopts = ["--strict-markers", "--strict-config", "--tb=short", "-ra"]
 filterwarnings = ["error"]
@@ -234,7 +235,7 @@ parallel = true
 show_missing = true
 skip_covered = true
 precision = 0
-fail_under = 90
+fail_under = 97
 
 [tool.coverage.html]
 directory = "htmlcov"
