@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from textwrap import dedent, indent
 from typing import Self
 
 import pytest
@@ -66,3 +67,18 @@ def test_quickstart_example_executes(
         compile(source, str(example_path), "exec"),
         {"__name__": "__main__"},
     )
+
+
+@pytest.mark.parametrize(
+    "docs_path",
+    [*sorted((_ROOT / "docs").rglob("*.md")), _ROOT / "README.md"],
+)
+def test_documentation_python_blocks_compile(docs_path: Path) -> None:
+    """Every fenced Python block in user docs should remain syntactically valid."""
+    text = docs_path.read_text(encoding="utf-8")
+    for block_index, block in enumerate(text.split("```python")[1:], start=1):
+        source = dedent(block.split("```", 1)[0]).strip()
+        if not source:
+            continue
+        wrapped = f"async def _documentation_snippet():\n{indent(source, '    ')}\n"
+        compile(wrapped, f"{docs_path}:python-block-{block_index}", "exec")
