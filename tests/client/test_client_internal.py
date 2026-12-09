@@ -22,12 +22,12 @@ async def test_poll_raises_when_client_not_initialized() -> None:
         await client.poll()
 
 
-async def test_send_request_raises_when_session_missing() -> None:
-    """_send_request should reject missing sessions."""
+async def test_fetch_raises_when_session_missing() -> None:
+    """_fetch should reject missing sessions."""
     client = EventClient(make_events_url("user", "token"))
 
     with pytest.raises(EventsError, match="session unexpectedly unavailable"):
-        await client._send_request("https://events.testbed.cb.dev/events")
+        await client._fetch("https://events.testbed.cb.dev/events")
 
 
 async def test_aenter_propagates_session_creation_failures(
@@ -166,7 +166,7 @@ async def test_request_non_retriable_error_is_propagated(
         msg = "bad payload"
         raise ValueError(msg)
 
-    monkeypatch.setattr(EventClient, "_send_request", _boom)
+    monkeypatch.setattr(EventClient, "_fetch", _boom)
 
     async with client:
         with pytest.raises(ValueError, match="bad payload"):
