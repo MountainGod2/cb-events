@@ -303,7 +303,7 @@ async def test_retry_jitter_randomizes_backoff_delay(
         sleeps.append(delay)
         await asyncio.sleep(0)
 
-    monkeypatch.setattr(request_module, "randbelow", lambda _upper: 500_000)
+    monkeypatch.setattr(request_module.random, "random", lambda: 0.5)
     async with event_client_factory(
         config=ClientConfig(retry_attempts=2, retry_backoff=4.0, retry_jitter=0.25)
     ) as client:
