@@ -17,6 +17,7 @@ from cb_events._parser import (
     _parse_json_response,
     _resolve_absolute_url,
     _validate_next_url,
+    process_response,
 )
 
 _ALLOWED_HOST = "events.testbed.cb.dev"
@@ -28,6 +29,23 @@ def _parser_context(username: str = "user") -> ParserContext:
         token="test_token",
         parsed_base_url=URL(TESTBED_URL),
     )
+
+
+def test_non_success_exception_message_uses_redacted_body() -> None:
+    """Status snippets must not expose a token echoed by the response body."""
+    token = "test_token"
+    body = f"https://events.testbed.cb.dev/events/{token}/missing"
+
+    with pytest.raises(EventsError) as exc_info:
+        process_response(
+            status=404,
+            text=body,
+            strict_validation=False,
+            context=_parser_context(),
+        )
+
+    assert token not in str(exc_info.value)
+    assert "***" in str(exc_info.value)
 
 
 @st.composite
@@ -78,7 +96,7 @@ def _next_url_cases(draw: st.DrawFn) -> tuple[object, str | None]:  # ruff: igno
         return f"https://{_ALLOWED_HOST}:{port}{path}", r"must not contain a custom port"
     if kind == "invalid_port":
         suffix = draw(st.sampled_from(["abc", "12x", "9a9"]))
-        return f"https://{_ALLOWED_HOST}:{suffix}{path}", r"contains an invalid port"
+        return f"https://{_ALLOWED_HOST}:{suffix}{path}", r"must be a valid URL"
     if kind == "off_host":
         host = draw(st.sampled_from(["evil.example.com", "localhost", "127.0.0.1"]))
         return f"https://{host}{path}", r"host is not allowed"
@@ -216,8 +234,8 @@ def test_parse_json_response_debug_logs_event_count(
 
 
 def test_invalid_next_url_port_is_classified_without_yarl_message_matching() -> None:
-    """Port classification should be independent of yarl's exception wording."""
-    with pytest.raises(EventsError, match="invalid port"):
+    """Invalid continuation ports should use a stable validation message."""
+    with pytest.raises(EventsError, match="valid URL"):
         _validate_next_url(
             "https://events.testbed.cb.dev:not-a-port/events/next",
             error_response_text="{}",
