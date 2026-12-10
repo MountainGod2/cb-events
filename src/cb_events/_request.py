@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from math import isnan
-from secrets import randbelow
 from typing import TYPE_CHECKING, Final, NoReturn
 
 from aiohttp.client_exceptions import ClientError
@@ -165,7 +165,7 @@ def _retry_after_delay(value: str | None, *, now: datetime | None = None) -> flo
 
 def _backoff_delay(config: ClientConfig, attempt: int) -> float:
     """Calculate capped exponential delay after a failed attempt."""
-    if config.retry_backoff <= 0 or config.retry_max_delay <= 0:
+    if config.retry_backoff <= 0:
         return 0.0
 
     try:
@@ -174,8 +174,6 @@ def _backoff_delay(config: ClientConfig, attempt: int) -> float:
     except OverflowError:
         return config.retry_max_delay
 
-    if isnan(delay):
-        return config.retry_max_delay
     return min(config.retry_max_delay, max(0.0, delay))
 
 
@@ -183,7 +181,7 @@ def _apply_jitter(delay: float, jitter: float) -> float:
     """Apply optional downward jitter to a non-negative delay."""
     if delay <= 0 or jitter <= 0:
         return delay
-    random_fraction = randbelow(1_000_000) / 1_000_000
+    random_fraction = random.random()  # ruff: ignore[suspicious-non-cryptographic-random-usage]
     return max(0.0, delay * (1.0 - (jitter * random_fraction)))
 
 
