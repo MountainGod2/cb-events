@@ -34,5 +34,7 @@ site/
 
 # Local editor and OS files
 .idea/
-.vscode/
+.vscode/*
+!.vscode/extensions.json
+.pypirc
 .DS_Store
