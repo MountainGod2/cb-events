@@ -26,33 +26,12 @@ def validate_events_url(
     Returns:
         Lowercase host when the URL is valid.
 
-    Raises:
-        ValueError: If user info, scheme, port, or host is invalid.
     """
-    if url.user is not None or url.password is not None:
-        msg = "Events URL must not include user information."
-        raise ValueError(msg)
-    if url.scheme != "https":
-        msg = "Events URL must use https."
-        raise ValueError(msg)
-    if url.explicit_port is not None:
-        msg = "Events URL must not include a custom port."
-        raise ValueError(msg)
-    if not url.host:
-        msg = (
-            "Events URL host is not supported. "
-            "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
-        )
-        raise ValueError(msg)
-
-    normalized_host = url.host.lower()
-    if normalized_host not in {host.lower() for host in allowed_hosts}:
-        msg = (
-            "Events URL host is not supported. "
-            "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
-        )
-        raise ValueError(msg)
-    return normalized_host
+    return _validate_url(
+        url,
+        allowed_hosts=allowed_hosts,
+        context="events",
+    )
 
 
 def validate_next_url(
@@ -65,25 +44,66 @@ def validate_next_url(
     Returns:
         Lowercase host when the URL is valid.
 
-    Raises:
-        ValueError: If user info, scheme, port, or host is invalid.
     """
+    return _validate_url(
+        url,
+        allowed_hosts=allowed_hosts,
+        context="next",
+    )
+
+
+def _validate_url(
+    url: URL,
+    *,
+    allowed_hosts: Collection[str],
+    context: str,
+) -> str:
+    """Validate an events or continuation URL with shared rules."""
+    is_next = context == "next"
+    prefix = "Invalid API response: 'nextUrl'" if is_next else "Events URL"
+
     if url.user is not None or url.password is not None:
-        msg = "Invalid API response: 'nextUrl' must not contain user information."
+        msg = (
+            f"{prefix} must not contain user information."
+            if is_next
+            else "Events URL must not include user information."
+        )
         raise ValueError(msg)
     if url.scheme != "https":
-        msg = "Invalid nextUrl scheme; only https is allowed."
+        msg = (
+            "Invalid nextUrl scheme; only https is allowed."
+            if is_next
+            else "Events URL must use https."
+        )
         raise ValueError(msg)
     if url.explicit_port is not None:
-        msg = "Invalid API response: 'nextUrl' must not contain a custom port."
+        msg = (
+            f"{prefix} must not contain a custom port."
+            if is_next
+            else "Events URL must not include a custom port."
+        )
         raise ValueError(msg)
     if not url.host:
-        msg = "Invalid API response: 'nextUrl' must include a hostname."
+        msg = (
+            f"{prefix} must include a hostname."
+            if is_next
+            else (
+                "Events URL host is not supported. "
+                "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
+            )
+        )
         raise ValueError(msg)
 
     normalized_host = url.host.lower()
     if normalized_host not in {host.lower() for host in allowed_hosts}:
-        msg = "Invalid API response: 'nextUrl' host is not allowed."
+        msg = (
+            "Invalid API response: 'nextUrl' host is not allowed."
+            if is_next
+            else (
+                "Events URL host is not supported. "
+                "Use eventsapi.chaturbate.com or events.testbed.cb.dev."
+            )
+        )
         raise ValueError(msg)
     return normalized_host
 
