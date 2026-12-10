@@ -206,7 +206,7 @@ max-statements-in-try = 16
 ignore-one-line-docstrings = true
 
 [tool.pyrefly]
-project-includes = ["src/**/*.py", "tests/**/*.py"]
+project-includes = ["src/**/*.py", "tests/**/*.py", "scripts/**/*.py"]
 project-excludes = ["examples/**", "docs/**", "build/**", "dist/**", ".venv/**"]
 search-path = ["src", "."]
 python-version = "3.11"
