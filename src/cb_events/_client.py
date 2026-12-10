@@ -378,6 +378,9 @@ class EventClient:
             try:
                 status, text = await request_task
             except asyncio.CancelledError:
+                current_task = asyncio.current_task()
+                if current_task is not None and current_task.cancelling() > 0:
+                    raise
                 if self._state is not _ClientState.OPEN:
                     raise PollingStoppedError(_POLL_STOPPED_ON_CLOSE_MESSAGE) from None
                 raise
@@ -460,11 +463,10 @@ class EventClient:
 
         if self._close_task is None:
             self._state = _ClientState.CLOSING
-            self._close_task = asyncio.create_task(self._shutdown())
-
-        close_task = self._close_task
-        if close_task is None:
-            return
+            close_task = asyncio.create_task(self._shutdown())
+            self._close_task = close_task
+        else:
+            close_task = self._close_task
 
         try:
             await asyncio.shield(close_task)
