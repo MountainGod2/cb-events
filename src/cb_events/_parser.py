@@ -34,7 +34,6 @@ _logger = logging.getLogger("cb_events.parser")
 
 
 _TIMEOUT_STATUS_MESSAGE = "waited too long"
-_MAX_PORT = 65535
 
 
 @dataclass(frozen=True)
@@ -179,46 +178,9 @@ def _resolve_absolute_url(
     Returns:
         Tuple of (absolute URL, parsed URL object).
 
-    Raises:
-        ValueError: If the URL has no scheme.
     """
     parsed = URL(stripped)
-    if not parsed.scheme:
-        msg = "relative URL"
-        raise ValueError(msg)
     return str(parsed), parsed
-
-
-def _has_invalid_port(value: str) -> bool:
-    """Return whether a URL authority contains an invalid port."""
-    if "://" not in value:
-        return False
-
-    authority = value.split("://", maxsplit=1)[1]
-    authority = authority.split("/", maxsplit=1)[0].split("?", maxsplit=1)[0]
-    authority = authority.split("#", maxsplit=1)[0]
-    if not authority or "@" in authority:
-        return False
-
-    port: str | None = None
-    if authority.startswith("["):
-        closing_bracket = authority.find("]")
-        if closing_bracket != -1:
-            suffix = authority[closing_bracket + 1 :]
-            if suffix.startswith(":"):
-                port = suffix[1:]
-    elif ":" in authority:
-        host, candidate = authority.rsplit(":", maxsplit=1)
-        if host:
-            port = candidate
-
-    if port is None:
-        return False
-    if not port:
-        return True
-    if not port.isascii() or not port.isdigit():
-        return True
-    return int(port) > _MAX_PORT
 
 
 def _validate_present_next_url(
@@ -250,18 +212,21 @@ def _validate_present_next_url(
 
     try:
         absolute, parsed = _resolve_absolute_url(stripped)
-    except ValueError as exc:
-        if str(exc) == "relative URL":
-            msg = "Invalid API response: 'nextUrl' must be an absolute URL."
-            raise EventsError(msg, response_text=error_response_text) from None
-        if _has_invalid_port(stripped):
-            msg = "Invalid API response: 'nextUrl' contains an invalid port."
-            raise EventsError(msg, response_text=error_response_text) from None
-
+    except ValueError:
         msg = "Invalid API response: 'nextUrl' must be a valid URL."
         raise EventsError(msg, response_text=error_response_text) from None
 
+    if not parsed.scheme:
+        msg = "Invalid API response: 'nextUrl' must be an absolute URL."
+        raise EventsError(msg, response_text=error_response_text) from None
+
     allowed_host = (context.parsed_base_url.host or "").lower()
+    try:
+        _ = parsed.explicit_port
+    except ValueError:
+        msg = "Invalid API response: 'nextUrl' must be a valid URL."
+        raise EventsError(msg, response_text=error_response_text) from None
+
     try:
         _ = validate_next_url(parsed, allowed_hosts={allowed_host})
     except ValueError as exc:
@@ -429,7 +394,7 @@ def process_response(
         return [], next_url
 
     if status != HTTPStatus.OK:
-        snippet = truncate_text(text, limit=TRUNCATE_LENGTH)
+        snippet = truncate_text(error_response_text, limit=TRUNCATE_LENGTH)
         msg = f"Request failed: {snippet}"
         raise build_http_error(
             msg,
