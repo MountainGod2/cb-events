@@ -1,6 +1,15 @@
 # CHANGELOG
 
 
+## v11.1.2 (2026-12-22)
+
+### Bug Fixes
+
+- **security**: Update dependency docutils to v0.23.1 [security]
+  ([#606](https://github.com/MountainGod2/cb-events/pull/606),
+  [`51038a7`](https://github.com/MountainGod2/cb-events/commit/51038a78094277b7fc8e29ed2e19d65424a74542))
+
+
 ## v11.1.1 (2026-12-08)
 
 ### Bug Fixes
