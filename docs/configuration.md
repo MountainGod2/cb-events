@@ -12,6 +12,7 @@ config = ClientConfig(
     retry_backoff=1.0,  # Initial backoff (seconds)
     retry_factor=2.0,  # Backoff multiplier
     retry_max_delay=300.0,  # Max retry delay (seconds)
+    retry_jitter=0.0,  # 0 disables jitter; 1 allows full jitter
     auth_retry_attempts=1,  # 401/403 attempts (1 means disabled)
     auth_retry_delay=0.0,  # Fixed delay between auth retries
     auth_retry_status_codes={401, 403},  # Auth statuses eligible for retry
@@ -58,6 +59,7 @@ config = ClientConfig(
     retry_backoff=2.0,  # Start with 2s delay
     retry_factor=1.5,  # Increase by 1.5x each retry
     retry_max_delay=60.0,  # Cap delays at 60s
+    retry_jitter=0.25,  # Randomly reduce each retry delay by up to 25%
 )
 ```
 
@@ -67,7 +69,8 @@ Retries are attempted on `429`, `500`, `502`, `503`, `504`, and Cloudflare
 The local retry loop with default settings totals 511 seconds
 (about 8.5 minutes) of backoff delay, excluding request time. The retry loop
 has no overall deadline and request durations add to elapsed time. Delays are
-deterministic and are not randomized with jitter.
+deterministic by default (`retry_jitter=0.0`). Set `retry_jitter` above zero
+to spread retries across clients and reduce synchronized retry spikes.
 
 When a retryable HTTP response includes `Retry-After`, that hint is
 respected as a delay, capped by `retry_max_delay`. HTTP seconds and HTTP-date
@@ -97,6 +100,13 @@ config = ClientConfig(
     gives fail-fast behavior but requires your code to handle that custom
     exception. Unknown method names are accepted in either mode and preserved
     as `event.raw_method` while `event.type` is `EventType.UNKNOWN`.
+
+    In strict mode, a validation failure does not advance the polling cursor.
+    If your code catches `StrictValidationError` and continues polling with the
+    same client, the same batch can be fetched again.
+
+    Strict validation is configured through `ClientConfig`; Pydantic's internal
+    context dictionary is not a public integration API.
 
 ## Environment Selection
 
@@ -142,7 +152,7 @@ client3 = EventClient(url3, rate_limiter=limiter)
 ## Logging
 
 Set the logger to `DEBUG` for verbose polling URLs and event dispatch details.
-Retry warnings are emitted on `cb_events._request`.
+Retry warnings are emitted on `cb_events.request`.
 
 ```python
 import logging
@@ -153,8 +163,8 @@ logging.getLogger("cb_events").setLevel(logging.DEBUG)
 **Example DEBUG output**:
 
 ```text
-DEBUG:cb_events._client:Polling https://eventsapi.chaturbate.com/events/user/************************/?timeout=10
-DEBUG:cb_events._parser:Received 1 events for user
-DEBUG:cb_events._router:Dispatching chatMessage event 1775683684418-0 to 2 handlers
-WARNING:cb_events._request:Retrying events request for user username after attempt 1/2 (HTTP 502).
+DEBUG:cb_events.client:Polling https://eventsapi.chaturbate.com/events/user/************************/?timeout=10
+DEBUG:cb_events.parser:Received 1 events for user
+DEBUG:cb_events.router:Dispatching chatMessage event 1775683684418-0 to 2 handlers
+WARNING:cb_events.request:Retrying events request for user username after attempt 1/2 (HTTP 502).
 ```

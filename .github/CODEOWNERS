@@ -1,11 +1,6 @@
 * @MountainGod2
 
 # Renovate-managed: intentionally unowned to avoid bot review requests
-pyproject.toml
-uv.lock
-/.pre-commit-config.yaml
-/.github/workflows/
-/.github/actions/
 /examples/event_handling.py
 /examples/event_handling.py.lock
 /examples/docker/Dockerfile

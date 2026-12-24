@@ -10,4 +10,4 @@ List the commands run and their results.
 
 - [ ] Tests cover the changed behavior.
 - [ ] Documentation is updated where needed.
-- [ ] `make lint` and the relevant tests pass.
+- [ ] `make ci` passes locally.

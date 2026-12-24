@@ -2,7 +2,7 @@
 
 ## Requirements
 
-Python >= 3.11.5
+Python >= 3.11
 
 ## Install
 
@@ -27,7 +27,7 @@ For contributor setup, see [CONTRIBUTING.md](https://github.com/MountainGod2/cb-
 
 ## API Token
 
-Create a token at https://chaturbate.com/statsapi/authtoken/ with **Events API** scope.
+Create a token at [https://chaturbate.com/statsapi/authtoken/](https://chaturbate.com/statsapi/authtoken/) with **Events API** scope.
 
 Authorization notes:
 

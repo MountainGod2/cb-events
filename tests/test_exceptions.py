@@ -12,7 +12,7 @@ from cb_events import (
     ServerError,
 )
 from cb_events._exceptions import build_http_error
-from cb_events._utils import truncate_text
+from cb_events._utils import redact_token, truncate_text
 
 
 @pytest.mark.parametrize(
@@ -120,6 +120,22 @@ def test_truncate_text_raises_on_negative_limit() -> None:
 def test_truncate_text_respects_total_limit(text: str, limit: int, expected: str) -> None:
     """Truncation should include the ellipsis in the configured limit."""
     assert truncate_text(text, limit=limit) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "token"),
+    [
+        ("raw secret_token_123", "secret_token_123"),
+        ("encoded secret%20token%2F123", "secret token/123"),
+        ("encoded secret%20token%2f123", "secret token/123"),
+    ],
+)
+def test_redact_token_masks_raw_and_encoded_values(value: str, token: str) -> None:
+    """Raw and URL-encoded token forms should be removed from text."""
+    redacted = redact_token(value, token=token)
+
+    assert token not in redacted
+    assert "***" in redacted
 
 
 @pytest.mark.parametrize("status_code", [401, 403])

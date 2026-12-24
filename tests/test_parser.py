@@ -17,6 +17,7 @@ from cb_events._parser import (
     _parse_json_response,
     _resolve_absolute_url,
     _validate_next_url,
+    process_response,
 )
 
 _ALLOWED_HOST = "events.testbed.cb.dev"
@@ -25,9 +26,26 @@ _ALLOWED_HOST = "events.testbed.cb.dev"
 def _parser_context(username: str = "user") -> ParserContext:
     return ParserContext(
         username=username,
-        base_url=TESTBED_URL,
+        token="test_token",
         parsed_base_url=URL(TESTBED_URL),
     )
+
+
+def test_non_success_exception_message_uses_redacted_body() -> None:
+    """Status snippets must not expose a token echoed by the response body."""
+    token = "test_token"
+    body = f"https://events.testbed.cb.dev/events/{token}/missing"
+
+    with pytest.raises(EventsError) as exc_info:
+        process_response(
+            status=404,
+            text=body,
+            strict_validation=False,
+            context=_parser_context(),
+        )
+
+    assert token not in str(exc_info.value)
+    assert "***" in str(exc_info.value)
 
 
 @st.composite
@@ -78,7 +96,7 @@ def _next_url_cases(draw: st.DrawFn) -> tuple[object, str | None]:  # ruff: igno
         return f"https://{_ALLOWED_HOST}:{port}{path}", r"must not contain a custom port"
     if kind == "invalid_port":
         suffix = draw(st.sampled_from(["abc", "12x", "9a9"]))
-        return f"https://{_ALLOWED_HOST}:{suffix}{path}", r"contains an invalid port"
+        return f"https://{_ALLOWED_HOST}:{suffix}{path}", r"must be a valid URL"
     if kind == "off_host":
         host = draw(st.sampled_from(["evil.example.com", "localhost", "127.0.0.1"]))
         return f"https://{host}{path}", r"host is not allowed"
@@ -92,7 +110,7 @@ def test_extract_next_url_timeout_payload_not_mapping() -> None:
         _extract_next_url_from_timeout(
             "[]",
             context=_parser_context(),
-            log_next_url=lambda _next_url: None,
+            error_response_text="[]",
         )
         is None
     )
@@ -108,7 +126,7 @@ def test_extract_next_url_timeout_status_not_string() -> None:
         _extract_next_url_from_timeout(
             payload,
             context=_parser_context(),
-            log_next_url=lambda _next_url: None,
+            error_response_text=payload,
         )
         == "https://events.testbed.cb.dev/events/next"
     )
@@ -124,7 +142,7 @@ def test_extract_next_url_timeout_status_without_timeout_text() -> None:
         _extract_next_url_from_timeout(
             payload,
             context=_parser_context(),
-            log_next_url=lambda _next_url: None,
+            error_response_text=payload,
         )
         == "https://events.testbed.cb.dev/events/next"
     )
@@ -140,7 +158,7 @@ def test_extract_next_url_timeout_status_text_is_advisory() -> None:
         _extract_next_url_from_timeout(
             payload,
             context=_parser_context(),
-            log_next_url=lambda _next_url: None,
+            error_response_text=payload,
         )
         == "https://events.testbed.cb.dev/events/next"
     )
@@ -153,7 +171,7 @@ def test_extract_next_url_timeout_missing_next_url() -> None:
         _extract_next_url_from_timeout(
             payload,
             context=_parser_context(),
-            log_next_url=lambda _next_url: None,
+            error_response_text=payload,
         )
         is None
     )
@@ -170,7 +188,7 @@ def test_extract_next_url_timeout_when_validator_returns_none() -> None:
         _extract_next_url_from_timeout(
             payload,
             context=_parser_context(),
-            log_next_url=lambda _next_url: None,
+            error_response_text=payload,
         )
 
 
@@ -181,6 +199,7 @@ def test_parse_json_response_rejects_non_object() -> None:
             "[]",
             strict_validation=False,
             context=_parser_context(),
+            error_response_text="[]",
         )
 
 
@@ -190,6 +209,7 @@ def test_parse_json_response_allows_missing_events_key() -> None:
         '{"nextUrl": null}',
         strict_validation=False,
         context=_parser_context(),
+        error_response_text='{"nextUrl": null}',
     )
 
 
@@ -202,22 +222,23 @@ def test_parse_json_response_debug_logs_event_count(
         "nextUrl": None,
     })
 
-    caplog.set_level("DEBUG", logger="cb_events._parser")
+    caplog.set_level("DEBUG", logger="cb_events.parser")
     _parse_json_response(
         payload,
         strict_validation=False,
         context=_parser_context(),
+        error_response_text=payload,
     )
 
     assert "Received 1 events for user user" in caplog.text
 
 
 def test_invalid_next_url_port_is_classified_without_yarl_message_matching() -> None:
-    """Port classification should be independent of yarl's exception wording."""
-    with pytest.raises(EventsError, match="invalid port"):
+    """Invalid continuation ports should use a stable validation message."""
+    with pytest.raises(EventsError, match="valid URL"):
         _validate_next_url(
             "https://events.testbed.cb.dev:not-a-port/events/next",
-            response_text="{}",
+            error_response_text="{}",
             context=_parser_context(),
         )
 
@@ -227,7 +248,7 @@ def test_malformed_ipv6_next_url_does_not_report_invalid_port() -> None:
     with pytest.raises(EventsError, match="must be a valid URL") as exc_info:
         _validate_next_url(
             "https://[::1/events/next",
-            response_text="{}",
+            error_response_text="{}",
             context=_parser_context(),
         )
 
@@ -246,7 +267,7 @@ def test_validate_next_url_rejects_user_info(next_url: str) -> None:
     with pytest.raises(EventsError, match="must not contain user information"):
         _validate_next_url(
             next_url,
-            response_text="{}",
+            error_response_text="{}",
             context=_parser_context(),
         )
 
@@ -259,7 +280,7 @@ def test_validate_next_url_property_cases(case: tuple[object, str | None]) -> No
     context = _parser_context()
 
     if expected_pattern is None:
-        validated = _validate_next_url(next_url, response_text="{}", context=context)
+        validated = _validate_next_url(next_url, error_response_text="{}", context=context)
         assert validated is not None
 
         resolved, parsed = _resolve_absolute_url(str(next_url).strip())
@@ -271,4 +292,4 @@ def test_validate_next_url_property_cases(case: tuple[object, str | None]) -> No
         return
 
     with pytest.raises(EventsError, match=expected_pattern):
-        _validate_next_url(next_url, response_text="{}", context=context)
+        _validate_next_url(next_url, error_response_text="{}", context=context)
