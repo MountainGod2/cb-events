@@ -135,7 +135,10 @@ def _handle_retryable_status(
             token=token,
         )
 
-    delay = _backoff_delay(config, next_retry_attempts)
+    delay = _apply_jitter(
+        _backoff_delay(config, next_retry_attempts),
+        config.retry_jitter,
+    )
     retry_after = _retry_after_delay(attempt.retry_after)
     if retry_after is not None:
         delay = min(max(delay, retry_after), config.retry_max_delay)
@@ -261,7 +264,7 @@ async def request_with_retry(
                 extra={"username": username},
             )
             if delay > 0:
-                await sleep(_apply_jitter(delay, config.retry_jitter))
+                await sleep(delay)
             continue
 
         return status_code, response_text
