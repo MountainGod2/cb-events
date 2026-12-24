@@ -313,6 +313,42 @@ async def test_retry_jitter_randomizes_backoff_delay(
     assert sleeps == [pytest.approx(3.5)]
 
 
+async def test_retry_jitter_does_not_reduce_retry_after_minimum(
+    monkeypatch: pytest.MonkeyPatch,
+    event_client_factory: EventClientFactory,
+    aioresponses_mock: aioresponses,
+    testbed_url_pattern: re.Pattern[str],
+) -> None:
+    """Jitter may reduce local backoff but not a valid Retry-After delay."""
+    aioresponses_mock.get(
+        testbed_url_pattern,
+        status=503,
+        headers={"Retry-After": "4"},
+    )
+    aioresponses_mock.get(
+        testbed_url_pattern,
+        payload=make_response([make_event(EventType.TIP, event_id="1")]),
+    )
+    sleeps: list[float] = []
+
+    async def _record_sleep(delay: float) -> None:
+        sleeps.append(delay)
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(request_module.random, "random", lambda: 0.5)
+    async with event_client_factory(
+        config=ClientConfig(
+            retry_attempts=2,
+            retry_backoff=1.0,
+            retry_jitter=0.25,
+        )
+    ) as client:
+        client._sleep = _record_sleep
+        assert len(await client.poll()) == 1
+
+    assert sleeps == [pytest.approx(4.0)]
+
+
 def test_internal_logger_names_are_stable() -> None:
     """Public logger names should remain stable across internal refactors."""
     assert client_module._logger.name == "cb_events.client"
