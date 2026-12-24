@@ -1,6 +1,65 @@
 # CHANGELOG
 
 
+## v11.2.0 (2026-12-24)
+
+### Bug Fixes
+
+- Update Python version requirements to 3.11 across multiple files
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+- **client**: Enhance session management and retry logic in EventClient
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+- **client**: Handle cancelled tasks and improve shutdown logic
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+- **client**: Improve cancellation handling in polling tasks
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+- **dependencies**: Conditionally require pymdown-extensions
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+- **dependencies**: Conditionally require pymdown-extensions for Python 3.11.5+
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+- **dependencies**: Update mdformat-mkdocs to version 6.0.2
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+- **parser**: Improve URL validation for nextUrl handling
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+- **release**: Add skip-existing option to attest actions
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+- **request**: Apply jitter to backoff delay in retry logic
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+### Features
+
+- **ci**: Replace manual smoke tests with make build-smoke command
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+- **client**: Add retry jitter configuration to ClientConfig and update related logic
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+- **makefile**: Add pyrefly target for strict source and basic test checks
+  ([#612](https://github.com/MountainGod2/cb-events/pull/612),
+  [`faf3ac5`](https://github.com/MountainGod2/cb-events/commit/faf3ac5a5d1d00b0e76d44f10fd76fd03279e178))
+
+
 ## v11.1.2 (2026-12-22)
 
 ### Bug Fixes
