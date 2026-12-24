@@ -375,11 +375,13 @@ class EventClient:
                 _logger.debug("Polling %s", _mask_url(url, self._token))
             request_task = asyncio.create_task(self._request(url))
             self._inflight_poll_task = request_task
+            current_task = asyncio.current_task()
+            cancellation_count = current_task.cancelling() if current_task else 0
             try:
                 status, text = await request_task
             except asyncio.CancelledError:
                 current_task = asyncio.current_task()
-                if current_task is not None and current_task.cancelling() > 0:
+                if current_task is not None and current_task.cancelling() > cancellation_count:
                     raise
                 if self._state is not _ClientState.OPEN:
                     raise PollingStoppedError(_POLL_STOPPED_ON_CLOSE_MESSAGE) from None
