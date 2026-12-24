@@ -63,7 +63,7 @@ def test_quickstart_example_executes(
     text = example_path.read_text(encoding="utf-8")
     source = text.split("```python", 1)[1].split("```", 1)[0]
 
-    exec(  # ruff: ignore[exec-builtin]
+    exec(  # ruff: ignore[exec]
         compile(source, str(example_path), "exec"),
         {"__name__": "__main__"},
     )

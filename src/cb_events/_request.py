@@ -65,7 +65,7 @@ def _raise_request_failure(
         ServerError: If the final attempt failed with a 5xx or Cloudflare error code.
         RateLimitError: If the final attempt failed with HTTP 429.
         ClientRequestError: If the final attempt failed with another 4xx.
-    """  # ruff: ignore[docstring-missing-exception, docstring-extraneous-exception]  # ruff wants the raised function listed, not the propagated error(s).
+    """  # ruff: ignore[undocumented-raised-exception, extraneous-docstring-exception]  # ruff wants the raised function listed, not the propagated error(s).
     attempt_label = "attempt" if attempts_made == 1 else "attempts"
     msg = f"Failed to fetch events after {attempts_made} {attempt_label}."
 

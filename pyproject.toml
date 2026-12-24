@@ -167,23 +167,23 @@ ignore = [
 future-annotations = true
 
 [tool.ruff.lint.per-file-ignores]
-"examples/*" = ["unused-async", "TC", "DOC", "error-instead-of-exception"]
+"examples/*" = ["unused-async", "TC", "DOC", "logging-error-instead-of-exception"]
 "tests/*" = [
     "ANN",
-    "boolean-type-hint-positional-argument",
+    "boolean-annotated-positional-parameter",
     "import-private-name",
-    "too-many-arguments",
-    "too-many-positional-arguments",
+    "too-many-parameters",
+    "too-many-positional-parameters",
     "magic-value-comparison",
     "assert",
     "hardcoded-password-string",
-    "hardcoded-password-func-arg",
+    "hardcoded-password-argument",
     "private-member-access",
     "TC",
 ]
 "tests/conftest.py" = ["D", "pytest-fixture-autouse"]
 "tests/test_models_event_data.py" = ["suspicious-pickle-usage", "suspicious-pickle-import"]
-"tests/test_router.py" = ["unused-function-argument", "unused-async"]
+"tests/test_router.py" = ["unused-function-parameter", "unused-async"]
 "tests/test_python_versions.py" = ["suspicious-subprocess-import", "subprocess-without-shell-equals-true"]
 
 [tool.ruff.lint.pydocstyle]

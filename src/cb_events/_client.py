@@ -438,7 +438,7 @@ class EventClient:
 
         Note:
             Poll position is tracked with nextUrl between iterations.
-        """  # ruff: ignore[docstring-extraneous-exception]  # Called functions raise AuthError/EventsError on failure.
+        """  # ruff: ignore[extraneous-docstring-exception]  # Called functions raise AuthError/EventsError on failure.
         while True:
             try:
                 events = await self.poll()
