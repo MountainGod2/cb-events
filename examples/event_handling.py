@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = [
-#     "cb-events >=11.1.2",
+#     "cb-events >=11.2.0",
 #     "rich ==15.0.0",
 # ]
 # ///
