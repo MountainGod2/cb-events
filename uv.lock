@@ -318,7 +318,7 @@ build = [
 ]
 dev = [
     { name = "aioresponses-ng", specifier = ">=0.8.2" },
-    { name = "hypothesis", specifier = ">=6.177.0" },
+    { name = "hypothesis", specifier = ">=6.177.1" },
     { name = "prek", specifier = ">=0.6.1" },
     { name = "pyrefly", specifier = ">=1.5.3" },
     { name = "pytest", specifier = ">=9.2.0" },
@@ -344,7 +344,7 @@ lint = [
 security = [{ name = "zizmor", specifier = ">=1.33.1" }]
 test = [
     { name = "aioresponses-ng", specifier = ">=0.8.2" },
-    { name = "hypothesis", specifier = ">=6.177.0" },
+    { name = "hypothesis", specifier = ">=6.177.1" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
