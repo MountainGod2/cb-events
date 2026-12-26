@@ -333,7 +333,7 @@ docs = [
     { name = "mdformat-pyproject", specifier = ">=0.1.1" },
     { name = "mkdocstrings-python", specifier = ">=2.0.11" },
     { name = "pymdown-extensions", marker = "python_full_version >= '3.11.5'", specifier = ">=13.1.2" },
-    { name = "zensical", specifier = ">=0.1.6" },
+    { name = "zensical", specifier = ">=0.1.7" },
 ]
 examples = [{ name = "rich", specifier = "==15.0.0" }]
 lint = [
