@@ -73,7 +73,7 @@ docs = [
     "mdformat-pyproject>=0.1.1",
     "mkdocstrings-python>=2.0.12",
     "pymdown-extensions>=14.0.1; python_full_version >= '3.11.5'",
-    "zensical>=0.1.7",
+    "zensical>=0.1.8",
 ]
 security = ["zizmor>=1.33.1"]
 build = ["python-semantic-release>=10.7.0", "twine>=7.0.0"]
